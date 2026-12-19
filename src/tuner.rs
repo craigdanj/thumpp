@@ -80,10 +80,10 @@ impl PitchDetector {
         }
         self.diff[0] = 1.0;
         let mut running = 0.0;
-        for tau in 1..=tau_max + 1 {
-            running += self.diff[tau];
-            self.diff[tau] = if running > 0.0 {
-                self.diff[tau] * tau as f32 / running
+        for (tau, d) in self.diff.iter_mut().enumerate().skip(1) {
+            running += *d;
+            *d = if running > 0.0 {
+                *d * tau as f32 / running
             } else {
                 1.0
             };

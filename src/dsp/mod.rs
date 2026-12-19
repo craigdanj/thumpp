@@ -134,17 +134,17 @@ impl CabRack {
         if self.from.is_some() {
             return;
         }
-        if self.retired.is_none() {
-            if let Some(ir) = self.pending.take() {
-                let old = self.user.replace(ir);
-                if self.current == Slot::User {
-                    self.retiring = old;
-                    self.current = Slot::Retiring;
-                    self.start_fade(Slot::User);
-                    return;
-                }
-                self.retired = old;
+        if self.retired.is_none()
+            && let Some(ir) = self.pending.take()
+        {
+            let old = self.user.replace(ir);
+            if self.current == Slot::User {
+                self.retiring = old;
+                self.current = Slot::Retiring;
+                self.start_fade(Slot::User);
+                return;
             }
+            self.retired = old;
         }
         let want = match cab {
             Cabinet::User if self.user.is_some() => Slot::User,

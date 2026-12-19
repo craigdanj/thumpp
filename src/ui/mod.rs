@@ -114,23 +114,23 @@ impl Panel {
     }
 
     fn update_tuner(&mut self, ui: &Ui) {
-        if let Some(tap) = &self.tap {
-            if let Ok(mut tap) = tap.try_lock() {
-                let pitch = &mut self.pitch;
-                tap.drain(|frame| pitch.push(frame[0]));
-            }
+        if let Some(tap) = &self.tap
+            && let Ok(mut tap) = tap.try_lock()
+        {
+            let pitch = &mut self.pitch;
+            tap.drain(|frame| pitch.push(frame[0]));
         }
         let now = ui.input(|i| i.time);
         let sr = self.status.sample_rate();
-        if sr > 0.0 {
-            if let Some(hz) = self.pitch.detect(sr) {
-                // glide a little so the needle doesn't jitter
-                let hz = match self.note {
-                    Some((old, _)) if (hz / old - 1.0).abs() < 0.03 => old + (hz - old) * 0.35,
-                    _ => hz,
-                };
-                self.note = Some((hz, now));
-            }
+        if sr > 0.0
+            && let Some(hz) = self.pitch.detect(sr)
+        {
+            // glide a little so the needle doesn't jitter
+            let hz = match self.note {
+                Some((old, _)) if (hz / old - 1.0).abs() < 0.03 => old + (hz - old) * 0.35,
+                _ => hz,
+            };
+            self.note = Some((hz, now));
         }
         if self.note.is_some_and(|(_, at)| now - at > TUNER_HOLD_S) {
             self.note = None;
@@ -332,12 +332,11 @@ impl Panel {
                     knob(ui, &p.cab_blend, "DI · CAB", VIOLET, false);
                     ui.vertical(|ui| {
                         ui.label(egui::RichText::new("User IR (or drop a file here)").size(11.0));
-                        if self.dialog.current_directory().is_none() {
-                            if let Some(folder) =
+                        if self.dialog.current_directory().is_none()
+                            && let Some(folder) =
                                 self.shared.path().as_deref().and_then(|p| p.parent())
-                            {
-                                self.dialog.set_directory(folder);
-                            }
+                        {
+                            self.dialog.set_directory(folder);
                         }
                         ui.horizontal(|ui| {
                             let idle = if self.shared.path().is_some() {

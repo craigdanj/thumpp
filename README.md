@@ -1,29 +1,48 @@
 # Bathys
 
-A saturator with drive, tone and mix, run at 4× the host's sample rate so its harmonics don't alias.
+A bass amp and effects rack, built with [Ichos](https://github.com/craigdanj/Ichos)
+and [crug](../crug). One crate builds a stand-alone desktop app and CLAP, VST3
+and LV2 plugins (and an Audio Unit on macOS).
 
-Made with [Ichos](https://github.com/craigdanj/Ichos). One crate builds a
-standalone app and CLAP, VST3 and LV2 plugins (and an Audio Unit on macOS).
+Plug a bass in (mono in, stereo out) and it runs through:
+
+| Section | What it does |
+|---|---|
+| **Input · Gate** | Input gain and meter; a fast noise gate with hold and hysteresis, so slap and staccato stay tight without chattering |
+| **Compressor** | Threshold, ratio, attack, release, makeup and a dry/wet **mix** for parallel compression; a drag-to-edit transfer curve and gain-reduction meter |
+| **Drive** | Tube, Grit or Fuzz, applied **only above the crossover** (50–500 Hz) so the low end stays clean and solid; tone, level and blend. The clipper runs 4× oversampled |
+| **EQ** | Bass shelf, sweepable low-mid and high-mid, treble shelf, low cut and high cut |
+| **Cabinet** | 4x10, 8x10, 1x15 and 2x12 cabinets (synthesised impulse responses) or your own IR file, blended with the direct signal (**DI · Cab**) |
+| **Output** | Output level and meter; **Mute** silences the output for tuning |
+
+A **tuner** in the header reads the input all the time (from a 5-string's low B up).
+Seven factory presets: Init, Clean DI, Vintage 15, Rock Grit, Fuzz Wall, Slap and Dub.
+
+Each section's switch crossfades, cabinet changes crossfade, and the
+latency (the drive's oversampling filters, about 1 ms) is reported to the
+host and never changes.
+
+## Building
+
+It expects `Ichos` and `crug` checked out next to it (`../Ichos`, `../crug`).
 
 ```sh
-cargo run                              # the standalone app
-cargo run -- --help                    # its options: devices, MIDI, sample rate
-cargo test                             # the tests in tests/
-cargo ichos bundle bathys --release   # plugins, in target/bundled
-cargo ichos install bathys --release  # bundle and copy to your plugin folders
-cargo ichos validate bathys           # check them with the format validators
+cargo run --release                     # the stand-alone app
+cargo run --release -- --list-devices   # pick your audio interface with --input / --output
+cargo test                              # unit tests and offline renders in tests/
+tools/bundle-macos.sh                   # target/bundle/Bathys.app (asks for input access)
+cargo ichos bundle bathys --release     # plugins, in target/bundled
+cargo ichos install bathys --release    # bundle and copy to your plugin folders
+cargo ichos validate bathys             # check them with the format validators
 ```
 
 ## Where things are
 
-- `src/lib.rs`: the plugin: its parameters, `process`, and editor.
-- `presets/`: factory presets, built in with `include_str!`. Save a new one
-  from the standalone app's preset menu and drop the file here.
-- `tests/plugin.rs`: renders the plugin offline and checks what comes out.
-  Debug builds also fail a test if `process` allocates.
-- `.github/workflows/ci.yml`: tests and bundles on Linux, macOS and Windows,
-  and keeps the plugins as build artifacts.
-
-Before you release, change `id` in `Cargo.toml` and `src/lib.rs` to your own
-reverse-domain name, and pick your own Audio Unit codes. Hosts tell plugins
-apart by these, so they must never change after that.
+- `src/params.rs`: every control, in signal order.
+- `src/dsp/`: the chain (`mod.rs`), the gate, the Linkwitz-Riley crossover,
+  the oversampled drive and the cabinets.
+- `src/tuner.rs`: pitch detection (YIN) for the tuner, on the editor's thread.
+- `src/ui/`: the front panel.
+- `presets/`: factory presets, built in with `include_str!`.
+- `tests/plugin.rs`: offline renders that check the sound and, in debug
+  builds, that `process` never allocates.
