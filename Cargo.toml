@@ -1,22 +1,22 @@
 [package]
-name = "bathys"
+name = "thumpp"
 version = "0.1.0"
 edition = "2024"
-description = "Bathys: a bass amp and effects rack, as a desktop app and a CLAP, VST3 and LV2 plugin"
+description = "Thumpp: a bass amp and effects rack, as a desktop app and a CLAP, VST3 and LV2 plugin"
 license = "MIT"
-default-run = "bathys"
+default-run = "thumpp"
 
 # Stand-alone project (not part of the Ichos or crug workspaces).
 [workspace]
 
 [lib]
-name = "bathys"
+name = "thumpp"
 path = "src/lib.rs"
 # cdylib: the CLAP/VST3/LV2 plugin (`cargo ichos bundle`); rlib: the app and tests.
 crate-type = ["cdylib", "rlib"]
 
 [[bin]]
-name = "bathys"
+name = "thumpp"
 path = "src/main.rs"
 
 [dependencies]
@@ -32,10 +32,10 @@ lto = "thin"
 codegen-units = 1
 
 [package.metadata.ichos]
-name = "Bathys"
-id = "audio.bathys.bass-amp"
-vendor = "Bathys"
+name = "Thumpp"
+id = "audio.thumpp.bass-amp"
+vendor = "Thumpp"
 # Audio Unit codes (four ASCII characters each), used by `cargo ichos bundle --format au` on macOS.
 au-type = "aufx"
-au-subtype = "Bthy"
-au-manufacturer = "Bthy"
+au-subtype = "Thmp"
+au-manufacturer = "Thmp"

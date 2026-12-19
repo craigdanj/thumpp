@@ -1,8 +1,8 @@
-//! Renders Bathys offline and checks what comes out.
+//! Renders Thumpp offline and checks what comes out.
 
-use bathys::Bathys;
 use ichos::prelude::*;
 use ichos::{OfflineRender, Rendered, render_offline};
+use thumpp::Thumpp;
 
 const SR: f32 = 48_000.0;
 
@@ -17,9 +17,9 @@ fn note(hz: f32, level: f32) -> Vec<Vec<f32>> {
     vec![wave]
 }
 
-/// Runs `input` through Bathys with `set` applied to its parameters.
+/// Runs `input` through Thumpp with `set` applied to its parameters.
 fn run(input: &[Vec<f32>], set: &[(&str, f32)]) -> Rendered {
-    let mut plugin = Bathys::default();
+    let mut plugin = Thumpp::default();
     let params = plugin.params();
     for (id, value) in set {
         let param = params
@@ -62,7 +62,7 @@ const BYPASS: &[(&str, f32)] = &[
 
 #[test]
 fn parameters_are_valid() {
-    ichos::params::validate(&*Bathys::default().params()).unwrap();
+    ichos::params::validate(&*Thumpp::default().params()).unwrap();
 }
 
 #[test]
@@ -192,9 +192,9 @@ fn every_cabinet_and_voicing_stays_finite_and_bounded() {
 
 #[test]
 fn factory_presets_load() {
-    let presets = Bathys::factory_presets();
+    let presets = Thumpp::factory_presets();
     assert_eq!(presets.len(), 7);
-    let plugin = Bathys::default();
+    let plugin = Thumpp::default();
     for preset in &presets {
         preset.values(&*plugin.params()).unwrap();
     }

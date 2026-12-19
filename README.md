@@ -1,4 +1,4 @@
-# Bathys
+# Thumpp
 
 A bass amp and effects rack, built with [Ichos](https://github.com/craigdanj/Ichos)
 and [crug](../crug). One crate builds a stand-alone desktop app and CLAP, VST3
@@ -30,10 +30,10 @@ It expects `Ichos` and `crug` checked out next to it (`../Ichos`, `../crug`).
 cargo run --release                     # the stand-alone app
 cargo run --release -- --list-devices   # pick your audio interface with --input / --output
 cargo test                              # unit tests and offline renders in tests/
-tools/bundle-macos.sh                   # target/bundle/Bathys.app (asks for input access)
-cargo ichos bundle bathys --release     # plugins, in target/bundled
-cargo ichos install bathys --release    # bundle and copy to your plugin folders
-cargo ichos validate bathys             # check them with the format validators
+tools/bundle-macos.sh                   # target/bundle/Thumpp.app (asks for input access)
+cargo ichos bundle thumpp --release     # plugins, in target/bundled
+cargo ichos install thumpp --release    # bundle and copy to your plugin folders
+cargo ichos validate thumpp             # check them with the format validators
 ```
 
 ## Where things are

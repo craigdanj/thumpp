@@ -512,14 +512,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "bathys"
-version = "0.1.0"
-dependencies = [
- "crug",
- "ichos",
-]
-
-[[package]]
 name = "bit-set"
 version = "0.10.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3924,6 +3916,14 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 3.0.10",
+]
+
+[[package]]
+name = "thumpp"
+version = "0.1.0"
+dependencies = [
+ "crug",
+ "ichos",
 ]
 
 [[package]]

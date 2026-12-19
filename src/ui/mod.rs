@@ -146,11 +146,11 @@ impl Panel {
                 p.text(
                     r.left_center() + Vec2::new(2.0, 1.5),
                     Align2::LEFT_CENTER,
-                    "BATHYS",
+                    "THUMPP",
                     font.clone(),
                     Color32::from_black_alpha(160),
                 );
-                p.text(r.left_center(), Align2::LEFT_CENTER, "BATHYS", font, AMBER);
+                p.text(r.left_center(), Align2::LEFT_CENTER, "THUMPP", font, AMBER);
                 ui.label(
                     egui::RichText::new("BASS AMPLIFIER")
                         .size(11.0)

@@ -1,4 +1,4 @@
-//! Bathys: a bass amp and effects rack.
+//! Thumpp: a bass amp and effects rack.
 //!
 //! One mono input (a bass, straight from the instrument or a DI box) runs
 //! through a noise gate, a compressor, a crossover drive that distorts only
@@ -7,7 +7,7 @@
 //! input, and a mute switch silences the output while tuning.
 //!
 //! Runs as a desktop app (`cargo run`) and as a CLAP, VST3 and LV2 plugin
-//! (`cargo ichos bundle bathys --release`).
+//! (`cargo ichos bundle thumpp --release`).
 
 pub mod dsp;
 pub mod params;
@@ -87,7 +87,7 @@ impl PluginState for SavedState {
     }
 }
 
-pub struct Bathys {
+pub struct Thumpp {
     params: Arc<BassParams>,
     status: Arc<Status>,
     shared: Arc<Shared>,
@@ -99,7 +99,7 @@ pub struct Bathys {
     tap_reader: Arc<Mutex<TapReader>>,
 }
 
-impl Default for Bathys {
+impl Default for Thumpp {
     fn default() -> Self {
         let (loader, receiver) = loader();
         let (tap, tap_reader) = audio_tap(1, 32_768);
@@ -119,7 +119,7 @@ impl Default for Bathys {
     }
 }
 
-impl Bathys {
+impl Thumpp {
     pub fn shared(&self) -> Arc<Shared> {
         self.shared.clone()
     }
@@ -140,11 +140,11 @@ fn factory_presets() -> Vec<Preset> {
     .collect()
 }
 
-impl Plugin for Bathys {
+impl Plugin for Thumpp {
     const INFO: PluginInfo = PluginInfo {
-        name: "Bathys",
-        vendor: "Bathys",
-        id: "audio.bathys.bass-amp",
+        name: "Thumpp",
+        vendor: "Thumpp",
+        id: "audio.thumpp.bass-amp",
         version: env!("CARGO_PKG_VERSION"),
         // a bass is mono; the output is stereo so it drops into any track
         input_channels: 1,
@@ -246,6 +246,6 @@ impl Plugin for Bathys {
     }
 }
 
-ichos::clap::export_clap!(Bathys);
-ichos::vst3::export_vst3!(Bathys);
-ichos::lv2::export_lv2!(Bathys);
+ichos::clap::export_clap!(Thumpp);
+ichos::vst3::export_vst3!(Thumpp);
+ichos::lv2::export_lv2!(Thumpp);
