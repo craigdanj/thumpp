@@ -1,5 +1,5 @@
-//! The front panel on Ichos's Vello widgets: the skeuomorphic skin in the
-//! light Daylight palette.
+//! The front panel on Ichos's Vello widgets: the neon skin on a navy
+//! chassis, each section glowing in its own colour.
 //!
 //! Knobs, switches and choices bind straight to the parameters, so drags
 //! reach the host as automation gestures and right-click offers MIDI learn.
@@ -15,22 +15,34 @@ use ichos::PresetLibrary;
 use ichos::dsp::monitor::TapReader;
 use ichos::gui::{FileDialog, PresetBar, file_slot, undo_buttons};
 use ichos::prelude::*;
-use ichos::vello::paint::alpha;
-use ichos::vello::skin::{ButtonLook, ButtonShape, DisplayLook, Interaction, LedLook};
+use ichos::vello::paint::{alpha, mix};
+use ichos::vello::skin::{ButtonLook, ButtonShape, DisplayLook, Interaction, LedLook, NeonSkin};
 use ichos::vello::{
-    Accent, Align2, Chassis, Color32, Knob, Meter, Module, Palette, Pos2, Rect, Segmented, Stroke,
-    Switch, Theme, Ui, Vec2, VelloEditor, caption, layout,
+    Align2, Chassis, Color32, Knob, Meter, Module, Palette, Pos2, Rect, Segmented, Stroke, Switch,
+    Theme, Ui, Vec2, VelloEditor, caption, layout,
 };
+use std::f32::consts::FRAC_PI_2;
 use std::sync::Mutex;
 use std::time::Instant;
 
 pub const SIZE: (u32, u32) = (1180, 660);
 
-const AMBER: Color32 = Color32::from_rgb(232, 140, 40);
-const RED: Color32 = Color32::from_rgb(222, 72, 58);
-const GREEN: Color32 = Color32::from_rgb(52, 170, 96);
-const BLUE: Color32 = Accent::BLUE;
-const VIOLET: Color32 = Color32::from_rgb(150, 100, 230);
+const INPUT: Color32 = Color32::from_rgb(53, 224, 138);
+const COMP: Color32 = Color32::from_rgb(40, 170, 255);
+const DRIVE: Color32 = Color32::from_rgb(255, 112, 48);
+const EQ: Color32 = Color32::from_rgb(226, 158, 40);
+const CAB: Color32 = Color32::from_rgb(170, 90, 255);
+const OUTPUT: Color32 = Color32::from_rgb(255, 138, 31);
+const MUTE: Color32 = Color32::from_rgb(255, 60, 60);
+const LCD: Color32 = Color32::from_rgb(60, 255, 120);
+const TITLE: Color32 = Color32::from_rgb(255, 150, 40);
+/// The EQ's bands: bass, low mid, high mid, treble.
+const BANDS: [Color32; 4] = [
+    Color32::from_rgb(255, 70, 60),
+    Color32::from_rgb(255, 190, 40),
+    Color32::from_rgb(40, 220, 200),
+    Color32::from_rgb(230, 80, 230),
+];
 
 /// Lowest level the meters show, in dB.
 const FLOOR_DB: f32 = -60.0;
@@ -39,9 +51,22 @@ const TUNER_HOLD_S: f32 = 0.4;
 /// The compressor's soft knee, in dB (as the DSP uses).
 const KNEE_DB: f32 = 6.0;
 
-/// The skeuomorphic skin in the Daylight palette.
+/// The neon skin, without corner brackets, on a navy chassis.
 pub fn theme() -> Theme {
-    Theme::skeuomorphic().with_palette(Palette::daylight())
+    let neon = Palette::neon();
+    let navy = Palette {
+        background: Color32::from_rgb(8, 13, 20),
+        chassis: Color32::from_rgb(18, 28, 42),
+        chassis_rim: Color32::from_rgb(40, 56, 78),
+        module: Color32::from_rgb(24, 34, 48),
+        well: Color32::from_rgb(8, 12, 19),
+        screen: Color32::from_rgb(5, 9, 11),
+        ..neon
+    };
+    Theme::neon().with_palette(navy).with_skin(NeonSkin {
+        brackets: false,
+        ..NeonSkin::default()
+    })
 }
 
 fn to_db(x: f32) -> f32 {
@@ -133,15 +158,15 @@ pub(crate) fn draw(ui: &mut Ui<'_>, v: &mut View) {
     v.update();
     let p = v.params.clone();
 
-    let inside = Chassis::new().margin(14.0).show(ui, ui.rect());
-    let (bar, rest) = layout::split_top(inside, 72.0, 10.0);
+    let inside = Chassis::new().margin(16.0).show(ui, ui.rect());
+    let (bar, rest) = layout::split_top(inside, 70.0, 12.0);
     header(ui, v, &p, bar);
-    let rows = layout::rows(rest, 2, 12.0);
-    let top = layout::columns_weighted(rows[0], &[300.0, 480.0, 340.0], 12.0);
+    let rows = layout::rows_weighted(rest, &[1.0, 1.1], 14.0);
+    let top = layout::columns_weighted(rows[0], &[505.0, 810.0, 575.0], 14.0);
     input(ui, v, &p, top[0]);
     compressor(ui, v, &p, top[1]);
     drive(ui, &p, top[2]);
-    let bottom = layout::columns_weighted(rows[1], &[500.0, 440.0, 180.0], 12.0);
+    let bottom = layout::columns_weighted(rows[1], &[845.0, 740.0, 300.0], 14.0);
     eq(ui, &p, bottom[0]);
     cabinet(ui, v, &p, bottom[1]);
     output(ui, v, &p, bottom[2]);
@@ -149,57 +174,27 @@ pub(crate) fn draw(ui: &mut Ui<'_>, v: &mut View) {
 
 // ---- small parts ---------------------------------------------------------------
 
-/// A knob with a value arc.
-fn knob(ui: &mut Ui<'_>, param: &FloatParam, label: &str, accent: Color32, cell: Rect) {
-    Knob::new(param)
-        .label(label)
-        .accent(accent)
-        .arc(true)
-        .show_labelled(ui, cell);
+/// Sets a parameter as one gesture, as a click does.
+fn set(ui: &Ui<'_>, param: &dyn Param, normalized: f32) {
+    let host = ui.host();
+    host.begin_edit(param);
+    host.set_param(param, normalized);
+    host.end_edit(param);
 }
 
-/// A knob whose arc grows from the middle: for cut/boost.
-fn knob_bipolar(ui: &mut Ui<'_>, param: &FloatParam, label: &str, accent: Color32, cell: Rect) {
+/// A knob with a glowing arc and − / + at its ends.
+fn knob<'a>(param: &'a FloatParam, label: &str, accent: Color32) -> Knob<'a> {
     Knob::new(param)
         .label(label)
         .accent(accent)
         .arc(true)
-        .bipolar()
-        .show_labelled(ui, cell);
+        .range_labels("−", "+")
 }
 
 /// An ON switch at the right of a module's header.
 fn header_switch(ui: &mut Ui<'_>, param: &BoolParam, accent: Color32, header: Rect) {
-    let at = Pos2::new(header.right() - 96.0, header.center().y - 11.0);
+    let at = Pos2::new(header.right() - 104.0, header.center().y - 6.0);
     Switch::new(param).label("ON").accent(accent).show(ui, at);
-}
-
-/// A lit push-button for an on/off parameter, sent as one gesture.
-fn pill(ui: &mut Ui<'_>, param: &BoolParam, text: &str, accent: Color32, rect: Rect) {
-    if ui.pressed_in(rect) {
-        let host = ui.host();
-        host.begin_edit(param);
-        host.set_param(param, if param.value() { 0.0 } else { 1.0 });
-        host.end_edit(param);
-    }
-    let theme = ui.theme().clone();
-    let look = ButtonLook {
-        rect,
-        shape: ButtonShape::Pill,
-        on: param.value(),
-        accent,
-        state: Interaction {
-            hovered: ui.hovers(rect),
-            ..Interaction::idle()
-        },
-    };
-    let ink = theme.skin.button(&mut ui.painter(), &look, &theme.palette);
-    ui.text_in(
-        rect,
-        Align2::CENTER_CENTER,
-        text,
-        &theme.typography.label().color(ink),
-    );
 }
 
 /// A status lamp.
@@ -217,41 +212,57 @@ fn lamp(ui: &mut Ui<'_>, center: Pos2, on: bool, color: Color32) {
     );
 }
 
-/// A vertical dB meter, centred in `rect`, `width` wide.
+/// An LED-ladder dB meter, `width` wide, centred in `rect`.
 fn meter(ui: &mut Ui<'_>, db: f32, rect: Rect, width: f32) {
     let bar = Rect::from_center_size(rect.center(), Vec2::new(width, rect.height()));
-    Meter::db(db, FLOOR_DB).segments(24).show(ui, bar);
+    Meter::db(db, FLOOR_DB).segments(40).show(ui, bar);
 }
 
-// ---- the sections --------------------------------------------------------------
+// ---- the header ----------------------------------------------------------------
 
 fn header(ui: &mut Ui<'_>, v: &mut View, p: &Arc<BassParams>, bar: Rect) {
     let theme = ui.theme().clone();
-    let title = theme.typography.heading(1.9).color(AMBER);
-    let name = ui.painter().engraved_text(
-        Pos2::new(bar.left() + 6.0, bar.center().y - 8.0),
+    let title = theme.typography.heading(2.1).weight(850.0);
+    let at = Pos2::new(bar.left() + 6.0, bar.top() + 26.0);
+    {
+        let mut painter = ui.painter();
+        painter.soft_rect(
+            Rect::from_min_size(at - Vec2::new(0.0, 16.0), Vec2::new(200.0, 32.0)),
+            12.0,
+            alpha(TITLE, 0.1),
+            14.0,
+        );
+    }
+    ui.text(
+        at + Vec2::new(0.0, 2.0),
         Align2::LEFT_CENTER,
         "THUMPP",
-        &title,
+        &title.color(Color32::from_black_alpha(200)),
     );
-    caption(
-        ui,
-        Pos2::new(name.left() + 1.0, name.bottom() + 9.0),
+    let name = ui.text(at, Align2::LEFT_CENTER, "THUMPP", &title.color(TITLE));
+    ui.text(
+        Pos2::new(name.left() + 1.0, name.bottom() + 10.0),
         Align2::LEFT_CENTER,
         "BASS AMPLIFIER",
+        &theme.typography.label().color(theme.palette.text_dim),
     );
 
-    // From the right: mute and undo, the tuner, then the presets.
-    let (rest, buttons) = layout::split_right(bar, 130.0, 14.0);
-    let (rest, tuner_rect) = layout::split_right(rest, 300.0, 18.0);
-    tuner(ui, v.note.map(|(hz, _)| hz), tuner_rect);
-    let mute = Rect::from_min_size(
-        Pos2::new(buttons.center().x - 40.0, buttons.top() + 4.0),
-        Vec2::new(80.0, 28.0),
+    // From the right: mute over undo, then the tuner, then the presets.
+    let (rest, buttons) = layout::split_right(bar, 160.0, 18.0);
+    let (rest, lcd) = layout::split_right(rest, 380.0, 24.0);
+    tuner(
+        ui,
+        v.note.map(|(hz, _)| hz),
+        v.meters.0,
+        Rect::from_center_size(lcd.center(), Vec2::new(380.0, 66.0)),
     );
-    pill(ui, &p.mute, "MUTE", RED, mute);
+    let mute = Rect::from_min_size(
+        Pos2::new(buttons.center().x - 50.0, buttons.top() + 2.0),
+        Vec2::new(100.0, 30.0),
+    );
+    mute_button(ui, &p.mute, mute);
     let undo = Rect::from_min_max(
-        Pos2::new(buttons.left(), mute.bottom() + 8.0),
+        Pos2::new(buttons.left() + 4.0, mute.bottom() + 8.0),
         Pos2::new(buttons.right(), mute.bottom() + 32.0),
     );
     ui.egui_in("undo", undo, |ui| {
@@ -259,27 +270,72 @@ fn header(ui: &mut Ui<'_>, v: &mut View, p: &Arc<BassParams>, bar: Rect) {
     });
 
     let presets = Rect::from_min_max(
-        Pos2::new(name.right() + 32.0, bar.center().y - 12.0),
-        Pos2::new(rest.right(), bar.center().y + 12.0),
+        Pos2::new(name.right() + 40.0, bar.top() + 14.0),
+        Pos2::new(rest.right(), bar.top() + 40.0),
     );
     let bar_presets = &mut v.presets;
     ui.egui_in("presets", presets, |ui| bar_presets.show(ui, &**p, None));
 }
 
-/// The tuner: the note, and a needle for how far off it is.
-fn tuner(ui: &mut Ui<'_>, pitch: Option<f32>, rect: Rect) {
+/// MUTE: a red-rimmed pill with a lamp, lit while muted.
+fn mute_button(ui: &mut Ui<'_>, param: &BoolParam, rect: Rect) {
+    if ui.pressed_in(rect) {
+        set(ui, param, if param.value() { 0.0 } else { 1.0 });
+    }
     let theme = ui.theme().clone();
-    let pal = &theme.palette;
+    let on = param.value();
+    let look = ButtonLook {
+        rect,
+        shape: ButtonShape::Pill,
+        on: true,
+        accent: if on {
+            MUTE
+        } else {
+            mix(MUTE, Color32::BLACK, 0.4)
+        },
+        state: Interaction {
+            hovered: ui.hovers(rect),
+            ..Interaction::idle()
+        },
+    };
+    theme.skin.button(&mut ui.painter(), &look, &theme.palette);
+    let dot = rect.left_center() + Vec2::new(18.0, 0.0);
+    theme.skin.led(
+        &mut ui.painter(),
+        &LedLook {
+            center: dot,
+            radius: 5.0,
+            color: MUTE,
+            level: if on { 1.0 } else { 0.35 },
+        },
+        &theme.palette,
+    );
+    ui.text(
+        dot + Vec2::new(14.0, 0.0),
+        Align2::LEFT_CENTER,
+        "MUTE",
+        &theme
+            .typography
+            .label()
+            .size(13.0)
+            .color(theme.palette.text),
+    );
+}
+
+/// The tuner's LCD: an input lamp column, the note, and a curved cents
+/// meter with a needle.
+fn tuner(ui: &mut Ui<'_>, pitch: Option<f32>, input_db: f32, rect: Rect) {
+    let theme = ui.theme().clone();
     theme.skin.display(
         &mut ui.painter(),
         &DisplayLook {
             rect,
             radius: 10.0,
-            tint: GREEN,
-            lit: false,
+            tint: LCD,
+            lit: pitch.is_some(),
             state: Interaction::idle(),
         },
-        pal,
+        &theme.palette,
     );
     const NAMES: [&str; 12] = [
         "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B",
@@ -287,125 +343,182 @@ fn tuner(ui: &mut Ui<'_>, pitch: Option<f32>, rect: Rect) {
     let reading = pitch.map(|hz| {
         let midi = 69.0 + 12.0 * (hz / 440.0).log2();
         let note = midi.round();
-        let cents = (midi - note) * 100.0;
         let name = NAMES[(note as i32).rem_euclid(12) as usize];
         let octave = (note as i32).div_euclid(12) - 1;
-        (format!("{name}{octave}"), cents, hz)
+        (name, octave, (midi - note) * 100.0)
     });
-    // the display stays dark in any palette, so its ink is light
-    let ink = Color32::from_rgb(225, 230, 236);
-    let dim = alpha(ink, 0.45);
-    let inner = rect.shrink2(Vec2::new(16.0, 8.0));
-    let (note_area, scale) = layout::split_left(inner, 70.0, 14.0);
-    let big = theme.typography.heading(1.6);
-    let small = theme.typography.scale();
-    match &reading {
-        Some((name, cents, hz)) => {
-            let color = if cents.abs() < 5.0 { GREEN } else { ink };
-            ui.text(
-                note_area.center() - Vec2::new(0.0, 7.0),
+    let inner = rect.shrink2(Vec2::new(12.0, 8.0));
+    let (level, rest) = layout::split_left(inner, 6.0, 12.0);
+    let (note_area, scale) = layout::split_left(rest, 72.0, 10.0);
+
+    // the input lamps
+    let level = Rect::from_center_size(level.center(), Vec2::new(5.0, inner.height() - 8.0));
+    Meter::db(input_db, FLOOR_DB).segments(8).show(ui, level);
+
+    // the note, with its octave as a subscript
+    let big = theme.typography.heading(1.9).weight(760.0);
+    let small = theme.typography.scale().size(10.0);
+    match reading {
+        Some((name, octave, _)) => {
+            let r = ui.text(
+                note_area.center() - Vec2::new(8.0, 0.0),
                 Align2::CENTER_CENTER,
                 name,
-                &big.color(color),
+                &big.color(LCD),
             );
             ui.text(
-                note_area.center_bottom() - Vec2::new(0.0, 6.0),
-                Align2::CENTER_CENTER,
-                &format!("{hz:.1} Hz"),
-                &small.color(dim),
+                Pos2::new(r.right() + 2.0, r.bottom() - 7.0),
+                Align2::LEFT_CENTER,
+                &octave.to_string(),
+                &theme.typography.heading(1.0).color(LCD),
             );
         }
         None => {
             ui.text(
                 note_area.center(),
                 Align2::CENTER_CENTER,
-                "TUNER",
-                &small.color(dim),
+                "--",
+                &big.color(alpha(LCD, 0.25)),
             );
         }
     }
-    let y = scale.center().y + 2.0;
-    let x_of = |c: f32| scale.left() + scale.width() * (c + 50.0) / 100.0;
     {
-        let mut painter = ui.painter();
-        for i in 0..=10 {
-            let c = -50.0 + i as f32 * 10.0;
-            let len = if i % 5 == 0 { 14.0 } else { 7.0 };
-            let col = if i == 5 { GREEN } else { alpha(ink, 0.5) };
-            painter.line_segment(
-                [Pos2::new(x_of(c), y - len), Pos2::new(x_of(c), y)],
-                Stroke::new(1.5, col),
-            );
-        }
-    }
-    for (c, text) in [(-50.0, "-50"), (0.0, "0"), (50.0, "+50")] {
-        ui.text(
-            Pos2::new(x_of(c), y + 11.0),
-            Align2::CENTER_CENTER,
-            text,
-            &small.color(dim),
+        let x = scale.left() - 5.0;
+        ui.painter().line_segment(
+            [
+                Pos2::new(x, rect.top() + 8.0),
+                Pos2::new(x, rect.bottom() - 8.0),
+            ],
+            Stroke::new(1.0, alpha(LCD, 0.15)),
         );
     }
-    if let Some((_, cents, _)) = reading {
-        let x = x_of(cents.clamp(-50.0, 50.0));
-        let col = if cents.abs() < 5.0 { GREEN } else { AMBER };
-        ui.painter()
-            .glow_line(Pos2::new(x, y - 22.0), Pos2::new(x, y + 2.0), 3.0, col, 1.0);
+
+    // the curved scale: green in tune, through yellow, to red at the ends
+    // a shallow arc: its top near the display's top, its ends well inside
+    let radius = scale.width() * 1.15;
+    let pivot = Pos2::new(scale.center().x, rect.top() + 16.0 + radius);
+    let span = (scale.width() * 0.44 / radius).asin();
+    let angle = |cents: f32| -FRAC_PI_2 + cents / 50.0 * span;
+    let colour = |cents: f32| {
+        let t = (cents.abs() / 50.0).clamp(0.0, 1.0);
+        if t < 0.5 {
+            mix(LCD, Color32::from_rgb(255, 200, 40), t * 2.0)
+        } else {
+            mix(Color32::from_rgb(255, 200, 40), MUTE, (t - 0.5) * 2.0)
+        }
+    };
+    let mut painter = ui.painter();
+    let steps = 40;
+    for i in 0..steps {
+        let (c0, c1) = (
+            -50.0 + 100.0 * i as f32 / steps as f32,
+            -50.0 + 100.0 * (i + 1) as f32 / steps as f32,
+        );
+        painter.arc(
+            pivot,
+            radius,
+            angle(c0),
+            angle(c1),
+            Stroke::new(3.0, colour((c0 + c1) / 2.0)),
+        );
+    }
+    for i in 0..=10 {
+        let c = -50.0 + i as f32 * 10.0;
+        let dir = Vec2::angled(angle(c));
+        let len = if i == 5 {
+            16.0
+        } else if i % 5 == 0 {
+            12.0
+        } else {
+            7.0
+        };
+        let col = if i == 5 { LCD } else { alpha(colour(c), 0.85) };
+        painter.line_segment(
+            [
+                pivot + dir * (radius + 3.0),
+                pivot + dir * (radius + 3.0 + len),
+            ],
+            Stroke::new(if i % 5 == 0 { 2.0 } else { 1.3 }, col),
+        );
+    }
+    if let Some((_, _, cents)) = reading {
+        let c = cents.clamp(-50.0, 50.0);
+        let dir = Vec2::angled(angle(c));
+        let col = if c.abs() < 5.0 { LCD } else { OUTPUT };
+        let from = pivot + dir * (radius - 40.0);
+        let to = pivot + dir * (radius + 6.0);
+        painter.clipped(rect.shrink(3.0), |p| p.glow_line(from, to, 2.5, col, 1.0));
+    }
+    let label = small.color(alpha(Color32::WHITE, 0.55));
+    for (c, text) in [(-50.0, "-50"), (0.0, "0"), (50.0, "+50")] {
+        let at = pivot + Vec2::angled(angle(c)) * (radius - 13.0);
+        ui.text(at, Align2::CENTER_CENTER, text, &label);
     }
 }
 
-fn input(ui: &mut Ui<'_>, v: &View, p: &BassParams, rect: Rect) {
-    let body = Module::new("INPUT · GATE").show(ui, rect).body;
-    let (rest, meter_col) = layout::split_right(body, 18.0, 12.0);
-    meter(ui, v.meters.0, meter_col, 14.0);
+// ---- the modules ---------------------------------------------------------------
 
-    let cols = layout::columns(rest, 2, 8.0);
-    let (input_knob, gate) = layout::split_bottom(cols[0], 64.0, 4.0);
-    knob(ui, &p.input, "INPUT", AMBER, input_knob);
-    let switch_at = Pos2::new(gate.left() + 8.0, gate.top() + 6.0);
+fn input(ui: &mut Ui<'_>, v: &View, p: &BassParams, rect: Rect) {
+    let body = Module::new("INPUT · GATE").tint(INPUT).show(ui, rect).body;
+    let (rest, meter_col) = layout::split_right(body, 16.0, 14.0);
+    meter(ui, v.meters.0, meter_col, 12.0);
+
+    let cols = layout::columns_weighted(rest, &[1.15, 1.0], 10.0);
+    let (input_knob, gate) = layout::split_bottom(cols[0], 74.0, 4.0);
+    Knob::new(&p.input)
+        .label("INPUT")
+        .accent(INPUT)
+        .arc(true)
+        .show_labelled(ui, input_knob);
     Switch::new(&p.gate_on)
         .label("GATE")
-        .accent(GREEN)
-        .show(ui, switch_at);
+        .accent(INPUT)
+        .show(ui, Pos2::new(gate.left() + 18.0, gate.top() + 8.0));
     let open = v.status.gate_open() && p.gate_on.value();
-    let lamp_at = Pos2::new(gate.left() + 18.0, gate.top() + 46.0);
-    lamp(ui, lamp_at, open, GREEN);
+    let lamp_at = Pos2::new(gate.left() + 28.0, gate.top() + 52.0);
+    lamp(ui, lamp_at, open, OUTPUT);
     caption(
         ui,
-        lamp_at + Vec2::new(12.0, 0.0),
+        lamp_at + Vec2::new(14.0, 0.0),
         Align2::LEFT_CENTER,
         "OPEN",
     );
 
     let knobs = layout::rows(cols[1], 2, 6.0);
-    knob(ui, &p.gate_threshold, "THRESH", GREEN, knobs[0]);
-    knob(ui, &p.gate_release, "RELEASE", GREEN, knobs[1]);
+    knob(&p.gate_threshold, "THRESH", INPUT).show_labelled(ui, knobs[0]);
+    knob(&p.gate_release, "RELEASE", INPUT).show_labelled(ui, knobs[1]);
 }
 
 fn compressor(ui: &mut Ui<'_>, v: &View, p: &BassParams, rect: Rect) {
-    let m = Module::new("COMPRESSOR").show(ui, rect);
-    header_switch(ui, &p.comp_on, BLUE, m.header);
+    let m = Module::new("COMPRESSOR").tint(COMP).show(ui, rect);
+    header_switch(ui, &p.comp_on, COMP, m.header);
 
-    let side = m.body.height().min(170.0);
-    let (graph, rest) = layout::split_left(m.body, side, 12.0);
+    let side = m.body.height().min(196.0);
+    let (graph, rest) = layout::split_left(m.body, side + 8.0, 14.0);
     let graph = Rect::from_center_size(graph.center(), Vec2::splat(side));
     curve(ui, p, v.meters.0, graph);
-    let (gr, knobs) = layout::split_left(rest, 14.0, 12.0);
-    let gr = Rect::from_center_size(gr.center(), Vec2::new(10.0, graph.height()));
+    let (gr, knobs) = layout::split_left(rest, 10.0, 14.0);
+    let gr = Rect::from_center_size(gr.center(), Vec2::new(8.0, graph.height() - 10.0));
     let reduction = -v.status.gain_reduction_db();
     Meter::gain_reduction(reduction, 20.0)
-        .segments(20)
+        .segments(40)
+        .colors([
+            (0.0, COMP),
+            (0.7, COMP),
+            (1.0, Color32::from_rgb(140, 220, 255)),
+        ])
         .show(ui, gr);
 
     let rows = layout::rows(knobs, 2, 4.0);
     let a = layout::columns(rows[0], 3, 4.0);
     let b = layout::columns(rows[1], 3, 4.0);
-    knob(ui, &p.comp_threshold, "THRESH", BLUE, a[0]);
-    knob(ui, &p.comp_ratio, "RATIO", BLUE, a[1]);
-    knob(ui, &p.comp_makeup, "MAKEUP", BLUE, a[2]);
-    knob(ui, &p.comp_attack, "ATTACK", BLUE, b[0]);
-    knob(ui, &p.comp_release, "RELEASE", BLUE, b[1]);
-    knob(ui, &p.comp_mix, "MIX", BLUE, b[2]);
+    let k = |param, label| Knob::new(param).label(label).accent(COMP).arc(true);
+    k(&p.comp_threshold, "THRESH").show_labelled(ui, a[0]);
+    k(&p.comp_ratio, "RATIO").show_labelled(ui, a[1]);
+    k(&p.comp_makeup, "MAKEUP").show_labelled(ui, a[2]);
+    k(&p.comp_attack, "ATTACK").show_labelled(ui, b[0]);
+    k(&p.comp_release, "RELEASE").show_labelled(ui, b[1]);
+    k(&p.comp_mix, "MIX").show_labelled(ui, b[2]);
 }
 
 /// The compressor's transfer curve, with the input level as a dot on it.
@@ -416,7 +529,7 @@ fn curve(ui: &mut Ui<'_>, p: &BassParams, input_db: f32, rect: Rect) {
         &DisplayLook {
             rect,
             radius: 8.0,
-            tint: BLUE,
+            tint: COMP,
             lit: false,
             state: Interaction::idle(),
         },
@@ -435,29 +548,24 @@ fn curve(ui: &mut Ui<'_>, p: &BassParams, input_db: f32, rect: Rect) {
             x + (1.0 / ratio - 1.0) * k * k / (2.0 * KNEE_DB)
         }
     };
-    let area = rect.shrink(10.0);
+    let area = rect.shrink(12.0);
     let to_px = |x_db: f32, y_db: f32| {
         Pos2::new(
             area.left() + area.width() * (x_db - FLOOR_DB) / -FLOOR_DB,
             area.bottom() - area.height() * (y_db - FLOOR_DB) / -FLOOR_DB,
         )
     };
-    let ink = Color32::from_rgb(225, 230, 236);
+    let cyan = Color32::from_rgb(40, 220, 255);
     let mut painter = ui.painter();
     for i in 1..6 {
         let db = FLOOR_DB + i as f32 * 10.0;
-        let grid = Stroke::new(1.0, alpha(ink, 0.08));
+        let grid = Stroke::new(1.0, alpha(cyan, 0.1));
         painter.line_segment([to_px(db, FLOOR_DB), to_px(db, 0.0)], grid);
         painter.line_segment([to_px(FLOOR_DB, db), to_px(0.0, db)], grid);
     }
-    // the unity line, and the threshold
     painter.line_segment(
         [to_px(FLOOR_DB, FLOOR_DB), to_px(0.0, 0.0)],
-        Stroke::new(1.0, alpha(ink, 0.18)),
-    );
-    painter.line_segment(
-        [to_px(threshold, FLOOR_DB), to_px(threshold, 0.0)],
-        Stroke::new(1.0, alpha(BLUE, 0.45)),
+        Stroke::new(1.0, alpha(Color32::WHITE, 0.16)),
     );
     let points: Vec<Pos2> = (0..=60)
         .map(|i| {
@@ -465,8 +573,8 @@ fn curve(ui: &mut Ui<'_>, p: &BassParams, input_db: f32, rect: Rect) {
             to_px(x, out_of(x).max(FLOOR_DB))
         })
         .collect();
-    painter.fill_under(&points, area.bottom(), alpha(BLUE, 0.22), alpha(BLUE, 0.0));
-    painter.glow_curve(&points, 2.0, BLUE, 1.0);
+    painter.fill_under(&points, area.bottom(), alpha(cyan, 0.3), alpha(cyan, 0.02));
+    painter.glow_curve(&points, 2.2, cyan, 1.0);
     if p.comp_on.value() && input_db > FLOOR_DB + 1.0 {
         let dot = to_px(input_db, out_of(input_db).max(FLOOR_DB));
         painter.circle_filled(dot, 6.0, alpha(Color32::WHITE, 0.25));
@@ -475,22 +583,23 @@ fn curve(ui: &mut Ui<'_>, p: &BassParams, input_db: f32, rect: Rect) {
 }
 
 fn drive(ui: &mut Ui<'_>, p: &BassParams, rect: Rect) {
-    let m = Module::new("DRIVE").show(ui, rect);
-    header_switch(ui, &p.drive_on, RED, m.header);
+    let m = Module::new("DRIVE").tint(DRIVE).show(ui, rect);
+    header_switch(ui, &p.drive_on, DRIVE, m.header);
 
-    let (voicing, rest) = layout::split_top(m.body, 28.0, 8.0);
-    Segmented::new(&p.voicing).accent(RED).show(ui, voicing);
-    let (knobs, hint) = layout::split_bottom(rest, 16.0, 8.0);
-    let rows = layout::rows(knobs, 2, 4.0);
+    let (voicing, rest) = layout::split_top(m.body, 32.0, 6.0);
+    Segmented::new(&p.voicing).accent(OUTPUT).show(ui, voicing);
+    let (knobs, hint) = layout::split_bottom(rest, 16.0, 10.0);
+    let rows = layout::rows(knobs, 2, 2.0);
     let a = layout::columns(rows[0], 3, 4.0);
     // the second row's two knobs sit centred under the first row's three
     let inset = (a[0].width() + 4.0) / 2.0;
     let b = layout::columns(rows[1].shrink2(Vec2::new(inset, 0.0)), 2, 4.0);
-    knob(ui, &p.drive, "DRIVE", RED, a[0]);
-    knob(ui, &p.drive_tone, "TONE", RED, a[1]);
-    knob(ui, &p.drive_level, "LEVEL", RED, a[2]);
-    knob(ui, &p.crossover, "X-OVER", AMBER, b[0]);
-    knob(ui, &p.drive_blend, "BLEND", RED, b[1]);
+    let orange = Color32::from_rgb(255, 160, 40);
+    knob(&p.drive, "DRIVE", orange).show_labelled(ui, a[0]);
+    knob(&p.drive_tone, "TONE", orange).show_labelled(ui, a[1]);
+    knob(&p.drive_level, "LEVEL", MUTE).show_labelled(ui, a[2]);
+    knob(&p.crossover, "X-OVER", MUTE).show_labelled(ui, b[0]);
+    knob(&p.drive_blend, "BLEND", MUTE).show_labelled(ui, b[1]);
     caption(
         ui,
         hint.center(),
@@ -500,34 +609,49 @@ fn drive(ui: &mut Ui<'_>, p: &BassParams, rect: Rect) {
 }
 
 fn eq(ui: &mut Ui<'_>, p: &BassParams, rect: Rect) {
-    let m = Module::new("EQ").show(ui, rect);
-    header_switch(ui, &p.eq_on, AMBER, m.header);
+    let m = Module::new("EQ").tint(EQ).show(ui, rect);
+    header_switch(ui, &p.eq_on, EQ, m.header);
 
-    let rows = layout::rows(m.body, 2, 4.0);
+    let rows = layout::rows(m.body, 2, 2.0);
     let gains = layout::columns(rows[0], 4, 6.0);
     let freqs = layout::columns(rows[1], 4, 6.0);
-    knob_bipolar(ui, &p.bass, "BASS", AMBER, gains[0]);
-    knob_bipolar(ui, &p.low_mid, "LO MID", AMBER, gains[1]);
-    knob_bipolar(ui, &p.high_mid, "HI MID", AMBER, gains[2]);
-    knob_bipolar(ui, &p.treble, "TREBLE", AMBER, gains[3]);
-    knob(ui, &p.high_pass, "LO CUT", AMBER, freqs[0]);
-    knob(ui, &p.low_mid_freq, "FREQ", AMBER, freqs[1]);
-    knob(ui, &p.high_mid_freq, "FREQ", AMBER, freqs[2]);
-    knob(ui, &p.low_pass, "HI CUT", AMBER, freqs[3]);
+    let bands = [
+        (&p.bass, "BASS", &p.high_pass, "LO CUT"),
+        (&p.low_mid, "LO MID", &p.low_mid_freq, "FREQ"),
+        (&p.high_mid, "HI MID", &p.high_mid_freq, "FREQ"),
+        (&p.treble, "TREBLE", &p.low_pass, "HI CUT"),
+    ];
+    for (i, (gain, gain_label, freq, freq_label)) in bands.into_iter().enumerate() {
+        knob(gain, gain_label, BANDS[i])
+            .bipolar()
+            .ticks(11)
+            .show_labelled(ui, gains[i]);
+        Knob::new(freq)
+            .label(freq_label)
+            .accent(BANDS[i])
+            .arc(true)
+            .ticks(11)
+            .show_labelled(ui, freqs[i]);
+    }
 }
 
 fn cabinet(ui: &mut Ui<'_>, v: &mut View, p: &BassParams, rect: Rect) {
-    let m = Module::new("CABINET").show(ui, rect);
-    header_switch(ui, &p.cab_on, VIOLET, m.header);
+    let m = Module::new("CABINET").tint(CAB).show(ui, rect);
+    speaker_cloth(ui, m.rect.shrink(4.0));
+    header_switch(ui, &p.cab_on, CAB, m.header);
 
-    let (choice, rest) = layout::split_top(m.body, 28.0, 10.0);
-    Segmented::new(&p.cabinet).accent(VIOLET).show(ui, choice);
-    let (blend, file) = layout::split_left(rest, 130.0, 14.0);
-    knob(ui, &p.cab_blend, "DI · CAB", VIOLET, blend);
+    let (choice, rest) = layout::split_top(m.body, 32.0, 12.0);
+    Segmented::new(&p.cabinet).accent(CAB).show(ui, choice);
+    let (blend, file) = layout::split_left(rest, 200.0, 20.0);
+    Knob::new(&p.cab_blend)
+        .label("DI · CAB")
+        .accent(CAB)
+        .arc(true)
+        .show_labelled(ui, blend);
 
     caption(
         ui,
-        Pos2::new(file.left(), file.top() + 14.0),
+        Pos2::new(file.left(), file.top() + 16.0),
         Align2::LEFT_CENTER,
         "USER IR",
     );
@@ -537,8 +661,8 @@ fn cabinet(ui: &mut Ui<'_>, v: &mut View, p: &BassParams, rect: Rect) {
         v.dialog.set_directory(folder);
     }
     let slot = Rect::from_min_max(
-        Pos2::new(file.left(), file.top() + 30.0),
-        Pos2::new(file.right(), file.top() + 56.0),
+        Pos2::new(file.left(), file.top() + 34.0),
+        Pos2::new(file.right(), file.top() + 60.0),
     );
     let (dialog, shared) = (&mut v.dialog, &v.shared);
     let (picked, clear) = ui.egui_in("ir", slot, |ui| {
@@ -557,10 +681,7 @@ fn cabinet(ui: &mut Ui<'_>, v: &mut View, p: &BassParams, rect: Rect) {
     if let Some(path) = picked {
         v.shared.request(Some(path));
         // choosing a file means you want to hear it
-        let host = ui.host();
-        host.begin_edit(&p.cabinet);
-        host.set_param(&p.cabinet, 1.0);
-        host.end_edit(&p.cabinet);
+        set(ui, &p.cabinet, 1.0);
     }
     if clear {
         v.shared.request(None);
@@ -568,18 +689,61 @@ fn cabinet(ui: &mut Ui<'_>, v: &mut View, p: &BassParams, rect: Rect) {
     if p.cabinet.value() == Cabinet::User && v.shared.path().is_none() {
         caption(
             ui,
-            Pos2::new(file.left(), slot.bottom() + 16.0),
+            Pos2::new(file.left(), slot.bottom() + 18.0),
             Align2::LEFT_CENTER,
             "Choose a file to hear the user cabinet",
         );
     }
 }
 
+/// A woven grille-cloth texture over the cabinet's panel.
+fn speaker_cloth(ui: &mut Ui<'_>, rect: Rect) {
+    let mut painter = ui.painter();
+    let dark = Stroke::new(1.0, alpha(Color32::BLACK, 0.22));
+    let light = Stroke::new(1.0, alpha(Color32::WHITE, 0.03));
+    let inner = rect.shrink(14.0);
+    painter.clipped(inner, |p| {
+        let mut x = inner.left() - inner.height();
+        while x < inner.right() {
+            p.line_segment(
+                [
+                    Pos2::new(x, inner.bottom()),
+                    Pos2::new(x + inner.height(), inner.top()),
+                ],
+                dark,
+            );
+            p.line_segment(
+                [
+                    Pos2::new(x, inner.top()),
+                    Pos2::new(x + inner.height(), inner.bottom()),
+                ],
+                dark,
+            );
+            p.line_segment(
+                [
+                    Pos2::new(x + 1.5, inner.bottom()),
+                    Pos2::new(x + 1.5 + inner.height(), inner.top()),
+                ],
+                light,
+            );
+            x += 4.0;
+        }
+    });
+}
+
 fn output(ui: &mut Ui<'_>, v: &View, p: &BassParams, rect: Rect) {
-    let body = Module::new("OUTPUT").show(ui, rect).body;
-    let (knob_cell, meter_col) = layout::split_right(body, 18.0, 8.0);
-    knob(ui, &p.output, "LEVEL", AMBER, knob_cell);
-    meter(ui, v.meters.1, meter_col, 14.0);
+    let body = Module::new("OUTPUT").tint(OUTPUT).show(ui, rect).body;
+    let (knob_cell, meter_col) = layout::split_right(body, 14.0, 10.0);
+    Knob::new(&p.output)
+        .label("LEVEL")
+        .accent(OUTPUT)
+        .arc(true)
+        .show_labelled(ui, knob_cell);
+    let meter_col = Rect::from_min_max(
+        Pos2::new(meter_col.left(), rect.top() + 22.0),
+        Pos2::new(meter_col.right(), meter_col.bottom()),
+    );
+    meter(ui, v.meters.1, meter_col, 10.0);
 }
 
 #[cfg(test)]
