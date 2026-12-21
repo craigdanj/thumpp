@@ -1,7 +1,10 @@
 //! The amp's front panel, built with crug: one module per section in
-//! signal order, a tuner and the presets in the header.
+//! signal order, a tuner and the presets in the header. The editor opens
+//! the Vello panel in [`vello`]; this one is its fallback where the GPU
+//! can't be used (or with `ICHOS_GUI=egui`).
 
 pub mod controls;
+pub mod vello;
 
 use crate::Shared;
 use crate::params::BassParams;

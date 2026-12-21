@@ -42,7 +42,12 @@ cargo ichos validate thumpp             # check them with the format validators
 - `src/dsp/`: the chain (`mod.rs`), the gate, the Linkwitz-Riley crossover,
   the oversampled drive and the cabinets.
 - `src/tuner.rs`: pitch detection (YIN) for the tuner, on the editor's thread.
-- `src/ui/`: the front panel.
+- `src/ui/vello.rs`: the front panel, drawn on the GPU with Ichos's Vello
+  widgets (skeuomorphic skin, Daylight palette).
+  `cargo test editor_snapshot -- --ignored` draws it to
+  `target/thumpp-editor.png`.
+- `src/ui/mod.rs`: the crug panel, opened where the GPU can't be used (or
+  with `ICHOS_GUI=egui`).
 - `presets/`: factory presets, built in with `include_str!`.
 - `tests/plugin.rs`: offline renders that check the sound and, in debug
   builds, that `process` never allocates.

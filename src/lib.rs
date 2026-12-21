@@ -123,6 +123,17 @@ impl Thumpp {
     pub fn shared(&self) -> Arc<Shared> {
         self.shared.clone()
     }
+
+    /// The Vello panel's state.
+    fn vello_view(&self) -> ui::vello::View {
+        ui::vello::View::new(
+            self.params.clone(),
+            self.status.clone(),
+            self.shared.clone(),
+            self.tap_reader.clone(),
+            ichos::PresetLibrary::new(&Self::INFO, factory_presets()),
+        )
+    }
 }
 
 fn factory_presets() -> Vec<Preset> {
@@ -236,13 +247,14 @@ impl Plugin for Thumpp {
 
     fn editor(&mut self) -> Option<Box<dyn Editor>> {
         let library = ichos::PresetLibrary::new(&Self::INFO, Self::factory_presets());
-        Some(ui::editor(ui::Panel::new(
+        let fallback = ui::Panel::new(
             self.params.clone(),
             self.status.clone(),
             self.shared.clone(),
             self.tap_reader.clone(),
             library,
-        )))
+        );
+        Some(ui::vello::editor(self.vello_view(), fallback))
     }
 }
 
