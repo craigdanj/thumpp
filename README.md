@@ -43,7 +43,7 @@ cargo ichos validate thumpp             # check them with the format validators
   the oversampled drive and the cabinets.
 - `src/tuner.rs`: pitch detection (YIN) for the tuner, on the editor's thread.
 - `src/ui/vello.rs`: the front panel, drawn on the GPU with Ichos's Vello
-  widgets (the neon skin on a navy chassis, a colour per section).
+  widgets (the chroma-metallic skin on a navy chassis, a colour per section).
   `cargo test editor_snapshot -- --ignored` draws it to
   `target/thumpp-editor.png`.
 - `src/ui/mod.rs`: the crug panel, opened where the GPU can't be used (or

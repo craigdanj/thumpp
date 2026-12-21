@@ -1,4 +1,4 @@
-//! The front panel on Ichos's Vello widgets: the neon skin on a navy
+//! The front panel on Ichos's Vello widgets: the chroma-metallic skin on a navy
 //! chassis, each section glowing in its own colour.
 //!
 //! Knobs, switches and choices bind straight to the parameters, so drags
@@ -16,7 +16,9 @@ use ichos::dsp::monitor::TapReader;
 use ichos::gui::{FileDialog, PresetBar, file_slot, undo_buttons};
 use ichos::prelude::*;
 use ichos::vello::paint::{alpha, mix};
-use ichos::vello::skin::{ButtonLook, ButtonShape, DisplayLook, Interaction, LedLook, NeonSkin};
+use ichos::vello::skin::{
+    ButtonLook, ButtonShape, ChromaMetallicSkin, DisplayLook, Interaction, LedLook,
+};
 use ichos::vello::{
     Align2, Chassis, Color32, Knob, Meter, Module, Palette, Pos2, Rect, Segmented, Stroke, Switch,
     Theme, Ui, Vec2, VelloEditor, caption, layout,
@@ -51,9 +53,9 @@ const TUNER_HOLD_S: f32 = 0.4;
 /// The compressor's soft knee, in dB (as the DSP uses).
 const KNEE_DB: f32 = 6.0;
 
-/// The neon skin, without corner brackets, on a navy chassis.
+/// The chroma-metallic skin, without corner brackets, on a navy chassis.
 pub fn theme() -> Theme {
-    let neon = Palette::neon();
+    let base = Palette::chroma_metallic();
     let navy = Palette {
         background: Color32::from_rgb(8, 13, 20),
         chassis: Color32::from_rgb(18, 28, 42),
@@ -61,12 +63,14 @@ pub fn theme() -> Theme {
         module: Color32::from_rgb(24, 34, 48),
         well: Color32::from_rgb(8, 12, 19),
         screen: Color32::from_rgb(5, 9, 11),
-        ..neon
+        ..base
     };
-    Theme::neon().with_palette(navy).with_skin(NeonSkin {
-        brackets: false,
-        ..NeonSkin::default()
-    })
+    Theme::chroma_metallic()
+        .with_palette(navy)
+        .with_skin(ChromaMetallicSkin {
+            brackets: false,
+            ..ChromaMetallicSkin::default()
+        })
 }
 
 fn to_db(x: f32) -> f32 {
