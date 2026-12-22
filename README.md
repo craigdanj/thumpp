@@ -22,6 +22,9 @@ Each section's switch crossfades, cabinet changes crossfade, and the
 latency (the drive's oversampling filters, about 1 ms) is reported to the
 host and never changes.
 
+The window is resizable: drag its corner and the whole panel scales to fit,
+keeping its shape, down to 75% of its full size.
+
 ## Building
 
 It expects `Ichos` and `crug` checked out next to it (`../Ichos`, `../crug`).
