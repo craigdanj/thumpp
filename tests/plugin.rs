@@ -134,6 +134,75 @@ fn drive_adds_harmonics_up_top() {
     assert!(rms(tail) > peak * 0.75, "rms {} peak {peak}", rms(tail));
 }
 
+/// The level of `hz` in `samples` (Goertzel), as an amplitude.
+fn level_at(samples: &[f32], hz: f32) -> f32 {
+    let w = std::f32::consts::TAU * hz / SR;
+    let (mut re, mut im) = (0.0f64, 0.0f64);
+    for (i, &s) in samples.iter().enumerate() {
+        let t = w * i as f32;
+        re += f64::from(s * t.cos());
+        im += f64::from(s * t.sin());
+    }
+    (2.0 * (re * re + im * im).sqrt() / samples.len() as f64) as f32
+}
+
+/// Harmonics 2–5 against the fundamental, in dB.
+fn harmonics_db(samples: &[f32], hz: f32) -> f32 {
+    let fundamental = level_at(samples, hz);
+    let harmonics = (2..=5)
+        .map(|k| level_at(samples, hz * k as f32).powi(2))
+        .sum::<f32>()
+        .sqrt();
+    20.0 * (harmonics / fundamental).log10()
+}
+
+#[test]
+fn di_drives_the_lows_too() {
+    // the 40 Hz tone the other voicings leave clean, DI distorts
+    let wave: Vec<f32> = (0..SR as usize)
+        .map(|i| 0.5 * (std::f32::consts::TAU * 40.0 * i as f32 / SR).sin())
+        .collect();
+    let input = vec![wave];
+    let mut set = BYPASS.to_vec();
+    set.extend([
+        ("drive_on", 1.0),
+        ("drive", 30.0),
+        ("crossover", 300.0),
+        ("drive_tone", 12_000.0),
+    ]);
+    let tube = run(&input, &[set.as_slice(), &[("voicing", 0.0)]].concat()).audio;
+    let di = run(&input, &[set.as_slice(), &[("voicing", 3.0)]].concat()).audio;
+    assert!(di[0].iter().all(|s| s.is_finite() && s.abs() < 4.0));
+    // a whole number of 40 Hz cycles after the drive has settled
+    let window = |out: &[Vec<f32>]| out[0][9_600..9_600 + 36_000].to_vec();
+    let (tube, di) = (
+        harmonics_db(&window(&tube), 40.0),
+        harmonics_db(&window(&di), 40.0),
+    );
+    assert!(tube < -40.0, "Tube left harmonics at {tube} dB");
+    assert!(di > -25.0, "DI only reached {di} dB of harmonics");
+}
+
+#[test]
+fn presence_lifts_the_driven_top() {
+    let wave: Vec<f32> = (0..SR as usize)
+        .map(|i| 0.02 * (std::f32::consts::TAU * 6_000.0 * i as f32 / SR).sin())
+        .collect();
+    let input = vec![wave];
+    let mut set = BYPASS.to_vec();
+    set.extend([
+        ("drive_on", 1.0),
+        ("drive", 0.0),
+        ("drive_level", 0.0),
+        ("drive_tone", 12_000.0),
+        ("drive_blend", 1.0),
+    ]);
+    let flat = run(&input, &[set.as_slice(), &[("presence", 0.0)]].concat()).audio;
+    let lifted = run(&input, &[set.as_slice(), &[("presence", 12.0)]].concat()).audio;
+    let db = 20.0 * (rms(&lifted[0][9_600..]) / rms(&flat[0][9_600..])).log10();
+    assert!(db > 8.0, "presence lifted 6 kHz by only {db} dB");
+}
+
 #[test]
 fn the_gate_silences_hiss_between_notes() {
     let hiss: Vec<f32> = (0..SR as usize)
@@ -170,7 +239,7 @@ fn mute_silences_the_output() {
 #[test]
 fn every_cabinet_and_voicing_stays_finite_and_bounded() {
     for cab in 0..4 {
-        for voicing in 0..3 {
+        for voicing in 0..4 {
             let out = run(
                 &note(41.2, 0.9),
                 &[
@@ -193,7 +262,7 @@ fn every_cabinet_and_voicing_stays_finite_and_bounded() {
 #[test]
 fn factory_presets_load() {
     let presets = Thumpp::factory_presets();
-    assert_eq!(presets.len(), 7);
+    assert_eq!(presets.len(), 8);
     let plugin = Thumpp::default();
     for preset in &presets {
         preset.values(&*plugin.params()).unwrap();

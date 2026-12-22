@@ -12,12 +12,16 @@ pub enum Voicing {
     Grit,
     /// Square-edged fuzz: hard clipping driven hard.
     Fuzz,
+    /// A tube-style preamp in a DI box: drives the full range (the
+    /// crossover is bypassed), mids scooped going in, a speaker-sim filter
+    /// coming out, so it sounds finished with the cabinet off.
+    Di,
 }
 
 impl ParamEnum for Voicing {
-    const NAMES: &'static [&'static str] = &["Tube", "Grit", "Fuzz"];
+    const NAMES: &'static [&'static str] = &["Tube", "Grit", "Fuzz", "DI"];
     fn from_index(index: usize) -> Self {
-        [Self::Tube, Self::Grit, Self::Fuzz][index.min(2)]
+        [Self::Tube, Self::Grit, Self::Fuzz, Self::Di][index.min(3)]
     }
     fn index(self) -> usize {
         self as usize
@@ -80,7 +84,7 @@ pub struct BassParams {
     pub comp_release: FloatParam,
     pub comp_makeup: FloatParam,
     pub comp_mix: FloatParam,
-    // drive (highs only, above the crossover)
+    // drive (highs above the crossover; the full range for DI)
     pub drive_on: BoolParam,
     pub voicing: EnumParam<Voicing>,
     pub drive: FloatParam,
@@ -88,6 +92,8 @@ pub struct BassParams {
     pub drive_tone: FloatParam,
     pub drive_level: FloatParam,
     pub drive_blend: FloatParam,
+    /// An upper-mid/treble shelf on the driven signal only.
+    pub presence: FloatParam,
     // EQ
     pub eq_on: BoolParam,
     pub bass: FloatParam,
@@ -182,6 +188,7 @@ impl Default for BassParams {
             drive_tone: hz("drive_tone", "Drive Tone", 4_000.0, 800.0, 12_000.0),
             drive_level: db("drive_level", "Drive Level", -6.0, -30.0, 12.0),
             drive_blend: amount("drive_blend", "Drive Blend", 1.0),
+            presence: db("presence", "Presence", 0.0, -12.0, 12.0),
 
             eq_on: BoolParam::new("eq_on", "EQ", true),
             bass: db("bass", "Bass", 0.0, -15.0, 15.0),

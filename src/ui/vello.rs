@@ -8,6 +8,7 @@
 
 use super::Panel;
 use crate::Shared;
+use crate::dsp::drive::Drive;
 use crate::params::{BassParams, Cabinet};
 use crate::status::Status;
 use crate::tuner::PitchDetector;
@@ -595,20 +596,30 @@ fn drive(ui: &mut Ui<'_>, p: &BassParams, rect: Rect) {
     let (knobs, hint) = layout::split_bottom(rest, 16.0, 10.0);
     let rows = layout::rows(knobs, 2, 2.0);
     let a = layout::columns(rows[0], 3, 4.0);
-    // the second row's two knobs sit centred under the first row's three
-    let inset = (a[0].width() + 4.0) / 2.0;
-    let b = layout::columns(rows[1].shrink2(Vec2::new(inset, 0.0)), 2, 4.0);
+    let b = layout::columns(rows[1], 3, 4.0);
     let orange = Color32::from_rgb(255, 160, 40);
+    let full = Drive::full_range(p.voicing.value());
     knob(&p.drive, "DRIVE", orange).show_labelled(ui, a[0]);
     knob(&p.drive_tone, "TONE", orange).show_labelled(ui, a[1]);
     knob(&p.drive_level, "LEVEL", MUTE).show_labelled(ui, a[2]);
-    knob(&p.crossover, "X-OVER", MUTE).show_labelled(ui, b[0]);
+    // DI drives the full range, so the crossover sits out (greyed)
+    let (xover_label, xover_accent) = if full {
+        ("X-OVER · FULL", Color32::from_rgb(110, 110, 118))
+    } else {
+        ("X-OVER", MUTE)
+    };
+    knob(&p.crossover, xover_label, xover_accent).show_labelled(ui, b[0]);
     knob(&p.drive_blend, "BLEND", MUTE).show_labelled(ui, b[1]);
+    knob(&p.presence, "PRESENCE", orange).show_labelled(ui, b[2]);
     caption(
         ui,
         hint.center(),
         Align2::CENTER_CENTER,
-        "Only the highs above the crossover are driven",
+        if full {
+            "Full range drive · speaker sim built in"
+        } else {
+            "Only the highs above the crossover are driven"
+        },
     );
 }
 
@@ -760,14 +771,29 @@ mod tests {
     #[ignore = "renders on the GPU; run by hand to look at the panel"]
     fn editor_snapshot() {
         let plugin = crate::Thumpp::default();
-        let mut view = plugin.vello_view();
-        view.meters = (-14.0, -9.0);
-        view.note = Some((41.4, 0.0));
-        let shot = ichos::vello::offscreen::render(SIZE, 2.0, theme(), |ui| draw(ui, &mut view));
-        if let Some(shot) = shot {
-            let path =
-                std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("target/thumpp-editor.png");
-            shot.save_png(&path).unwrap();
+        let shoot = |name: &str| {
+            let mut view = plugin.vello_view();
+            view.meters = (-14.0, -9.0);
+            view.note = Some((41.4, 0.0));
+            let shot =
+                ichos::vello::offscreen::render(SIZE, 2.0, theme(), |ui| draw(ui, &mut view));
+            if let Some(shot) = shot {
+                let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(name);
+                shot.save_png(&path).unwrap();
+            }
+        };
+        shoot("target/thumpp-editor.png");
+        // and with the DI voicing in, as the DI Driver preset sets it
+        let params = plugin.params();
+        for (id, value) in [
+            ("drive_on", 1.0),
+            ("voicing", 3.0),
+            ("presence", 3.0),
+            ("cab_on", 0.0),
+        ] {
+            let param = params.list().into_iter().find(|p| p.id() == id).unwrap();
+            param.set_normalized(param.normalized_of(value));
         }
+        shoot("target/thumpp-editor-di.png");
     }
 }

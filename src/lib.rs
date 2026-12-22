@@ -142,6 +142,7 @@ fn factory_presets() -> Vec<Preset> {
         include_str!("../presets/clean-di.ichospreset"),
         include_str!("../presets/vintage-fifteen.ichospreset"),
         include_str!("../presets/rock-grit.ichospreset"),
+        include_str!("../presets/di-driver.ichospreset"),
         include_str!("../presets/fuzz-wall.ichospreset"),
         include_str!("../presets/slap.ichospreset"),
         include_str!("../presets/dub.ichospreset"),

@@ -22,6 +22,7 @@ crossover = 180
 drive_tone = 3500
 drive_level = -8
 drive_blend = 0.8
+presence = 0
 eq_on = 1
 bass = 2
 low_mid = -2

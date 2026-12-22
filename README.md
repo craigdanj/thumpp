@@ -10,13 +10,13 @@ Plug a bass in (mono in, stereo out) and it runs through:
 |---|---|
 | **Input · Gate** | Input gain and meter; a fast noise gate with hold and hysteresis, so slap and staccato stay tight without chattering |
 | **Compressor** | Threshold, ratio, attack, release, makeup and a dry/wet **mix** for parallel compression; a drag-to-edit transfer curve and gain-reduction meter |
-| **Drive** | Tube, Grit or Fuzz, applied **only above the crossover** (50–500 Hz) so the low end stays clean and solid; tone, level and blend. The clipper runs 4× oversampled |
+| **Drive** | Tube, Grit or Fuzz, applied **only above the crossover** (50–500 Hz) so the low end stays clean and solid; or **DI**, a tube preamp in a DI box that drives the full range and ends in a speaker sim, for going straight to the desk with the cabinet off. Tone, level, blend and presence (a top shelf on the driven sound only). The clipper runs 4× oversampled |
 | **EQ** | Bass shelf, sweepable low-mid and high-mid, treble shelf, low cut and high cut |
 | **Cabinet** | 4x10, 8x10, 1x15 and 2x12 cabinets (synthesised impulse responses) or your own IR file, blended with the direct signal (**DI · Cab**) |
 | **Output** | Output level and meter; **Mute** silences the output for tuning |
 
 A **tuner** in the header reads the input all the time (from a 5-string's low B up).
-Seven factory presets: Init, Clean DI, Vintage 15, Rock Grit, Fuzz Wall, Slap and Dub.
+Eight factory presets: Init, Clean DI, Vintage 15, Rock Grit, DI Driver, Fuzz Wall, Slap and Dub.
 
 Each section's switch crossfades, cabinet changes crossfade, and the
 latency (the drive's oversampling filters, about 1 ms) is reported to the

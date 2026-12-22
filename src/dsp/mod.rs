@@ -1,7 +1,7 @@
 //! The amp's signal chain, mono:
 //!
 //! input gain → noise gate → compressor → drive (highs only, above the
-//! crossover) → EQ → cabinet, blended with the direct (DI) signal → output.
+//! crossover; the full range for the DI voicing) → EQ → cabinet, blended with the direct (DI) signal → output.
 //!
 //! Every section's on/off switch crossfades over a few ms so it never
 //! clicks, and the chain always delays by the drive's latency (on or off),
@@ -249,6 +249,8 @@ pub struct Amp {
     gate_on: Switch,
     comp_on: Switch,
     drive_on: Switch,
+    /// Fades between driving the highs (0) and the full range (1, DI).
+    full_range: Switch,
     eq_on: Switch,
     cab_on: Switch,
     mute: Switch,
@@ -286,6 +288,7 @@ impl Amp {
             gate_on: Switch::new(),
             comp_on: Switch::new(),
             drive_on: Switch::new(),
+            full_range: Switch::new(),
             eq_on: Switch::new(),
             cab_on: Switch::new(),
             mute: Switch::new(),
@@ -309,6 +312,8 @@ impl Amp {
         amp.gate_on.prepare(sample_rate, p.gate_on.value());
         amp.comp_on.prepare(sample_rate, p.comp_on.value());
         amp.drive_on.prepare(sample_rate, p.drive_on.value());
+        amp.full_range
+            .prepare(sample_rate, Drive::full_range(p.voicing.value()));
         amp.eq_on.prepare(sample_rate, p.eq_on.value());
         amp.cab_on.prepare(sample_rate, p.cab_on.value());
         amp.mute.prepare(sample_rate, p.mute.value());
@@ -362,6 +367,8 @@ impl Amp {
         self.crossover.set(p.crossover.value(), sr);
         self.drive.set_voicing(p.voicing.value());
         self.drive.set_tone(p.drive_tone.value());
+        self.drive.set_presence(p.presence.value());
+        self.full_range.set(Drive::full_range(p.voicing.value()));
         self.drive_gain.set_target(db_to_gain(p.drive.value()));
         self.drive_level
             .set_target(db_to_gain(p.drive_level.value()));
@@ -431,8 +438,11 @@ impl Amp {
             let comped = s + (frame[0] - s) * self.comp_mix.next_sample();
             s += (comped - s) * self.comp_on.next();
 
-            // drive: lows clean, highs through the clipper
+            // drive: lows clean, highs through the clipper (or, for DI, the
+            // whole signal through it)
             let (low, high) = self.crossover.split(s);
+            let full = self.full_range.next();
+            let (low, high) = (low * (1.0 - full), high + (s - high) * full);
             let driven = self.drive.process(high, self.drive_gain.next_sample())
                 * self.drive_level.next_sample();
             let (low, high) = (self.low_delay.process(low), self.high_delay.process(high));

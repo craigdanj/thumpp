@@ -7,6 +7,7 @@ pub mod controls;
 pub mod vello;
 
 use crate::Shared;
+use crate::dsp::drive::Drive;
 use crate::params::BassParams;
 use crate::status::Status;
 use crate::tuner::PitchDetector;
@@ -275,7 +276,7 @@ impl Panel {
                 pill(ui, &header_p.drive_on, "ON", RED, Vec2::new(40.0, 22.0));
             })
             .show(ui, |ui| {
-                segmented(ui, &p.voicing, &["TUBE", "GRIT", "FUZZ"], RED, 62.0);
+                segmented(ui, &p.voicing, &["TUBE", "GRIT", "FUZZ", "DI"], RED, 46.0);
                 egui::Grid::new("drive")
                     .spacing(Vec2::new(8.0, 6.0))
                     .show(ui, |ui| {
@@ -285,9 +286,17 @@ impl Panel {
                         ui.end_row();
                         knob(ui, &p.crossover, "X-OVER", AMBER, true);
                         knob(ui, &p.drive_blend, "BLEND", RED, false);
+                        knob(ui, &p.presence, "PRESENCE", RED, true);
                         ui.end_row();
                     });
-                hint(ui, "Only the highs above the crossover are driven.");
+                hint(
+                    ui,
+                    if Drive::full_range(p.voicing.value()) {
+                        "DI drives the full range, with a speaker sim."
+                    } else {
+                        "Only the highs above the crossover are driven."
+                    },
+                );
             });
     }
 
