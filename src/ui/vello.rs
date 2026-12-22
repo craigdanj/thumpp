@@ -29,6 +29,8 @@ use std::sync::Mutex;
 use std::time::Instant;
 
 pub const SIZE: (u32, u32) = (1180, 660);
+/// The smallest the panel scales to, as a fraction of [`SIZE`].
+const MIN_SCALE: f32 = 0.75;
 
 const INPUT: Color32 = Color32::from_rgb(53, 224, 138);
 const COMP: Color32 = Color32::from_rgb(40, 170, 255);
@@ -154,6 +156,8 @@ impl View {
 /// The editor, falling back to the crug `panel` without a GPU.
 pub fn editor(view: View, panel: Panel) -> Box<dyn Editor> {
     VelloEditor::new(SIZE, view, draw)
+        // resizable, the whole panel scaling to fit, down to 75%
+        .with_scaling(MIN_SCALE)
         .with_theme(theme())
         .with_fallback(super::editor(panel))
         .boxed()
