@@ -44,7 +44,8 @@ cargo ichos validate thumpp             # check them with the format validators
 - `src/params.rs`: every control, in signal order.
 - `src/dsp/`: the chain (`mod.rs`), the Linkwitz-Riley crossover, the
   oversampled drive and the cabinets. The gate is Ichos's.
-- `src/tuner.rs`: pitch detection (YIN) for the tuner, on the editor's thread.
+- `src/tuner.rs`: sets up Ichos's pitch detector for a bass; it runs on the
+  editor's thread.
 - `src/ui/vello.rs`: the front panel, drawn on the GPU with Ichos's Vello
   widgets (the chroma-metallic skin on a navy chassis, a colour per section).
   `cargo test editor_snapshot -- --ignored` draws it to

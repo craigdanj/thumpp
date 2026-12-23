@@ -11,8 +11,9 @@ use crate::Shared;
 use crate::dsp::drive::Drive;
 use crate::params::{BassParams, Cabinet};
 use crate::status::Status;
-use crate::tuner::PitchDetector;
+use crate::tuner;
 use ichos::PresetLibrary;
+use ichos::dsp::PitchDetector;
 use ichos::dsp::monitor::TapReader;
 use ichos::gui::{FileDialog, PresetBar, file_slot, undo_buttons};
 use ichos::prelude::*;
@@ -88,7 +89,8 @@ pub struct View {
     tap: Arc<Mutex<TapReader>>,
     presets: PresetBar,
     dialog: FileDialog,
-    pitch: PitchDetector,
+    /// Made once the sample rate is known.
+    pitch: Option<PitchDetector>,
     /// The last pitch found, and how long ago, in s.
     note: Option<(f32, f32)>,
     /// Meter levels in dB, falling smoothly.
@@ -112,7 +114,7 @@ impl View {
             presets: PresetBar::new(library),
             dialog: FileDialog::new("Load cabinet impulse response")
                 .filter("Audio", &["wav", "flac", "aif", "aiff"]),
-            pitch: PitchDetector::new(),
+            pitch: None,
             note: None,
             meters: (FLOOR_DB, FLOOR_DB),
             last_frame: Instant::now(),
@@ -129,17 +131,27 @@ impl View {
         let follow = |shown: f32, peak: f32| to_db(peak).max(shown - fall).max(FLOOR_DB);
         self.meters = (follow(self.meters.0, input), follow(self.meters.1, output));
 
+        let sr = self.status.sample_rate();
+        if sr > 0.0
+            && self
+                .pitch
+                .as_ref()
+                .is_none_or(|p| p.sample_rate() != f64::from(sr))
+        {
+            self.pitch = Some(tuner::detector(sr));
+        }
         if let Ok(mut tap) = self.tap.try_lock() {
             let pitch = &mut self.pitch;
-            tap.drain(|frame| pitch.push(frame[0]));
+            tap.drain(|frame| {
+                if let Some(pitch) = pitch {
+                    pitch.push(frame[0]);
+                }
+            });
         }
         if let Some((_, age)) = &mut self.note {
             *age += dt;
         }
-        let sr = self.status.sample_rate();
-        if sr > 0.0
-            && let Some(hz) = self.pitch.detect(sr)
-        {
+        if let Some(hz) = self.pitch.as_mut().and_then(PitchDetector::detect) {
             // glide a little so the needle doesn't jitter
             let hz = match self.note {
                 Some((old, _)) if (hz / old - 1.0).abs() < 0.03 => old + (hz - old) * 0.35,
