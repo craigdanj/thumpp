@@ -10,13 +10,11 @@
 pub mod cab;
 pub mod crossover;
 pub mod drive;
-pub mod gate;
 
 use crate::params::{BassParams, Cabinet};
 use crossover::Crossover;
 use drive::Drive;
-use gate::Gate;
-use ichos::dsp::{Compressor, Convolver, EqBand, EqShape, Smoother, db_to_gain};
+use ichos::dsp::{Compressor, Convolver, EqBand, EqShape, Gate, Smoother, db_to_gain};
 
 /// The chain works through the block in pieces this long.
 pub const CHUNK: usize = 128;
@@ -268,7 +266,7 @@ impl Amp {
         let latency = drive.latency();
         let mut amp = Self {
             sample_rate,
-            gate: Gate::new(sample_rate as f32),
+            gate: Gate::new(sample_rate),
             comp: Compressor::new(sample_rate, 1, 0.0),
             crossover: Crossover::default(),
             drive,
@@ -352,8 +350,9 @@ impl Amp {
         self.input.set_target(db_to_gain(p.input.value()));
         self.output.set_target(db_to_gain(p.output.value()));
 
-        self.gate
-            .set(p.gate_threshold.value(), p.gate_release.value());
+        self.gate.set_threshold_db(p.gate_threshold.value());
+        // the knob is the time to fall 60 dB, the gate's the time to fall 63%
+        self.gate.set_release_ms(p.gate_release.value() / 6.9);
         self.gate_on.set(p.gate_on.value());
 
         self.comp.set_threshold_db(p.comp_threshold.value());
