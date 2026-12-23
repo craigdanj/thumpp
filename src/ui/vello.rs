@@ -203,7 +203,11 @@ fn knob<'a>(param: &'a FloatParam, label: &str, accent: Color32) -> Knob<'a> {
 /// An ON switch at the right of a module's header.
 fn header_switch(ui: &mut Ui<'_>, param: &BoolParam, accent: Color32, header: Rect) {
     let at = Pos2::new(header.right() - 104.0, header.center().y - 6.0);
-    Switch::new(param).label("ON").accent(accent).show(ui, at);
+    Switch::new(param)
+        .label("ON")
+        .accent(accent)
+        .tooltip("Turns this module on or off")
+        .show(ui, at);
 }
 
 /// A status lamp.
@@ -477,11 +481,13 @@ fn input(ui: &mut Ui<'_>, v: &View, p: &BassParams, rect: Rect) {
     Knob::new(&p.input)
         .label("INPUT")
         .accent(INPUT)
+        .tooltip("How hot the bass hits the amp")
         .arc(true)
         .show_labelled(ui, input_knob);
     Switch::new(&p.gate_on)
         .label("GATE")
         .accent(INPUT)
+        .tooltip("A noise gate: silences hiss and hum when you're not playing")
         .show(ui, Pos2::new(gate.left() + 18.0, gate.top() + 8.0));
     let open = v.status.gate_open() && p.gate_on.value();
     let lamp_at = Pos2::new(gate.left() + 28.0, gate.top() + 52.0);
@@ -494,8 +500,12 @@ fn input(ui: &mut Ui<'_>, v: &View, p: &BassParams, rect: Rect) {
     );
 
     let knobs = layout::rows(cols[1], 2, 6.0);
-    knob(&p.gate_threshold, "THRESH", INPUT).show_labelled(ui, knobs[0]);
-    knob(&p.gate_release, "RELEASE", INPUT).show_labelled(ui, knobs[1]);
+    knob(&p.gate_threshold, "THRESH", INPUT)
+        .tooltip("The noise gate closes below this level")
+        .show_labelled(ui, knobs[0]);
+    knob(&p.gate_release, "RELEASE", INPUT)
+        .tooltip("How quickly the noise gate closes once you stop playing")
+        .show_labelled(ui, knobs[1]);
 }
 
 fn compressor(ui: &mut Ui<'_>, v: &View, p: &BassParams, rect: Rect) {
@@ -521,13 +531,49 @@ fn compressor(ui: &mut Ui<'_>, v: &View, p: &BassParams, rect: Rect) {
     let rows = layout::rows(knobs, 2, 4.0);
     let a = layout::columns(rows[0], 3, 4.0);
     let b = layout::columns(rows[1], 3, 4.0);
-    let k = |param, label| Knob::new(param).label(label).accent(COMP).arc(true);
-    k(&p.comp_threshold, "THRESH").show_labelled(ui, a[0]);
-    k(&p.comp_ratio, "RATIO").show_labelled(ui, a[1]);
-    k(&p.comp_makeup, "MAKEUP").show_labelled(ui, a[2]);
-    k(&p.comp_attack, "ATTACK").show_labelled(ui, b[0]);
-    k(&p.comp_release, "RELEASE").show_labelled(ui, b[1]);
-    k(&p.comp_mix, "MIX").show_labelled(ui, b[2]);
+    let k = |param, label, tip| {
+        Knob::new(param)
+            .label(label)
+            .accent(COMP)
+            .arc(true)
+            .tooltip(tip)
+    };
+    k(
+        &p.comp_threshold,
+        "THRESH",
+        "The compressor turns down notes above this level",
+    )
+    .show_labelled(ui, a[0]);
+    k(
+        &p.comp_ratio,
+        "RATIO",
+        "How hard it turns them down: higher evens the notes out more",
+    )
+    .show_labelled(ui, a[1]);
+    k(
+        &p.comp_makeup,
+        "MAKEUP",
+        "Gain after the compressor, to win back the level it took",
+    )
+    .show_labelled(ui, a[2]);
+    k(
+        &p.comp_attack,
+        "ATTACK",
+        "How quickly it clamps down: slower lets each note's pluck through",
+    )
+    .show_labelled(ui, b[0]);
+    k(
+        &p.comp_release,
+        "RELEASE",
+        "How quickly it lets go after a loud note",
+    )
+    .show_labelled(ui, b[1]);
+    k(
+        &p.comp_mix,
+        "MIX",
+        "Blends the compressed sound with the dry: parallel compression",
+    )
+    .show_labelled(ui, b[2]);
 }
 
 /// The compressor's transfer curve, with the input level as a dot on it.
@@ -596,25 +642,40 @@ fn drive(ui: &mut Ui<'_>, p: &BassParams, rect: Rect) {
     header_switch(ui, &p.drive_on, DRIVE, m.header);
 
     let (voicing, rest) = layout::split_top(m.body, 32.0, 6.0);
-    Segmented::new(&p.voicing).accent(OUTPUT).show(ui, voicing);
+    Segmented::new(&p.voicing)
+        .accent(OUTPUT)
+        .tooltip("Tube: warm valve. Grit: rock overdrive. Fuzz: hard clipping. DI: drives the full range, speaker sim built in")
+        .show(ui, voicing);
     let (knobs, hint) = layout::split_bottom(rest, 16.0, 10.0);
     let rows = layout::rows(knobs, 2, 2.0);
     let a = layout::columns(rows[0], 3, 4.0);
     let b = layout::columns(rows[1], 3, 4.0);
     let orange = Color32::from_rgb(255, 160, 40);
     let full = Drive::full_range(p.voicing.value());
-    knob(&p.drive, "DRIVE", orange).show_labelled(ui, a[0]);
-    knob(&p.drive_tone, "TONE", orange).show_labelled(ui, a[1]);
-    knob(&p.drive_level, "LEVEL", MUTE).show_labelled(ui, a[2]);
+    knob(&p.drive, "DRIVE", orange)
+        .tooltip("How hard the drive is pushed: from warm grit to fuzz")
+        .show_labelled(ui, a[0]);
+    knob(&p.drive_tone, "TONE", orange)
+        .tooltip("Darker or brighter drive")
+        .show_labelled(ui, a[1]);
+    knob(&p.drive_level, "LEVEL", MUTE)
+        .tooltip("The drive's output level")
+        .show_labelled(ui, a[2]);
     // DI drives the full range, so the crossover sits out (greyed)
     let (xover_label, xover_accent) = if full {
         ("X-OVER · FULL", Color32::from_rgb(110, 110, 118))
     } else {
         ("X-OVER", MUTE)
     };
-    knob(&p.crossover, xover_label, xover_accent).show_labelled(ui, b[0]);
-    knob(&p.drive_blend, "BLEND", MUTE).show_labelled(ui, b[1]);
-    knob(&p.presence, "PRESENCE", orange).show_labelled(ui, b[2]);
+    knob(&p.crossover, xover_label, xover_accent)
+        .tooltip("Only the highs above this frequency are driven; the lows stay clean and solid")
+        .show_labelled(ui, b[0]);
+    knob(&p.drive_blend, "BLEND", MUTE)
+        .tooltip("The mix of driven and clean signal")
+        .show_labelled(ui, b[1]);
+    knob(&p.presence, "PRESENCE", orange)
+        .tooltip("Bite and clank in the drive's top end")
+        .show_labelled(ui, b[2]);
     caption(
         ui,
         hint.center(),
@@ -635,18 +696,50 @@ fn eq(ui: &mut Ui<'_>, p: &BassParams, rect: Rect) {
     let gains = layout::columns(rows[0], 4, 6.0);
     let freqs = layout::columns(rows[1], 4, 6.0);
     let bands = [
-        (&p.bass, "BASS", &p.high_pass, "LO CUT"),
-        (&p.low_mid, "LO MID", &p.low_mid_freq, "FREQ"),
-        (&p.high_mid, "HI MID", &p.high_mid_freq, "FREQ"),
-        (&p.treble, "TREBLE", &p.low_pass, "HI CUT"),
+        (
+            &p.bass,
+            "BASS",
+            "Boosts or cuts the low end",
+            &p.high_pass,
+            "LO CUT",
+            "Cuts the rumble below this frequency",
+        ),
+        (
+            &p.low_mid,
+            "LO MID",
+            "Boosts or cuts the low mids",
+            &p.low_mid_freq,
+            "FREQ",
+            "Where the low mid band sits",
+        ),
+        (
+            &p.high_mid,
+            "HI MID",
+            "Boosts or cuts the high mids: growl and definition",
+            &p.high_mid_freq,
+            "FREQ",
+            "Where the high mid band sits",
+        ),
+        (
+            &p.treble,
+            "TREBLE",
+            "Boosts or cuts the top end",
+            &p.low_pass,
+            "HI CUT",
+            "Cuts the hiss and fizz above this frequency",
+        ),
     ];
-    for (i, (gain, gain_label, freq, freq_label)) in bands.into_iter().enumerate() {
+    for (i, (gain, gain_label, gain_tip, freq, freq_label, freq_tip)) in
+        bands.into_iter().enumerate()
+    {
         knob(gain, gain_label, BANDS[i])
+            .tooltip(gain_tip)
             .bipolar()
             .ticks(11)
             .show_labelled(ui, gains[i]);
         Knob::new(freq)
             .label(freq_label)
+            .tooltip(freq_tip)
             .accent(BANDS[i])
             .arc(true)
             .ticks(11)
@@ -660,11 +753,15 @@ fn cabinet(ui: &mut Ui<'_>, v: &mut View, p: &BassParams, rect: Rect) {
     header_switch(ui, &p.cab_on, CAB, m.header);
 
     let (choice, rest) = layout::split_top(m.body, 32.0, 12.0);
-    Segmented::new(&p.cabinet).accent(CAB).show(ui, choice);
+    Segmented::new(&p.cabinet)
+        .accent(CAB)
+        .tooltip("The speaker cabinet. User IR plays an impulse response loaded from a file")
+        .show(ui, choice);
     let (blend, file) = layout::split_left(rest, 200.0, 20.0);
     Knob::new(&p.cab_blend)
         .label("DI · CAB")
         .accent(CAB)
+        .tooltip("The mix of the clean direct signal and the miked cabinet")
         .arc(true)
         .show_labelled(ui, blend);
 
@@ -756,6 +853,7 @@ fn output(ui: &mut Ui<'_>, v: &View, p: &BassParams, rect: Rect) {
     Knob::new(&p.output)
         .label("LEVEL")
         .accent(OUTPUT)
+        .tooltip("Output level")
         .arc(true)
         .show_labelled(ui, knob_cell);
     let meter_col = Rect::from_min_max(
