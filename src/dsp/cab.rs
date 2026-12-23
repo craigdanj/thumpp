@@ -8,13 +8,27 @@
 //! `prepare`, so they never need resampling.
 //!
 //! A user IR loaded from a file replaces them (see [`load_user_ir`]).
+//! Ichos's [`CabinetStage`] plays them and fades between them.
 
 use crate::params::Cabinet;
-use ichos::dsp::{Convolver, EqBand, EqShape};
+use ichos::dsp::fx::{CabinetIr, CabinetStage, IrLevel, IrOptions};
+use ichos::dsp::{EqBand, EqShape};
 
 /// Longest user IR kept, in seconds. Cabinet IRs are a few tens of ms; the
 /// rest is usually room and only costs CPU.
-pub const MAX_USER_IR_SECONDS: f64 = 0.5;
+pub const MAX_USER_IR_SECONDS: f32 = 0.5;
+
+/// The stage's slot for the user's IR, after the built-in ones.
+pub const USER: usize = Cabinet::BUILT_IN.len();
+/// Cabinet changes crossfade over this long.
+const FADE_MS: f32 = 30.0;
+
+/// Every cabinet passes 400 Hz (the heart of a bass tone) at unity gain, so
+/// switching between them changes the colour, not the level.
+const OPTIONS: IrOptions = IrOptions {
+    level: IrLevel::UnityAt(400.0),
+    max_seconds: Some(MAX_USER_IR_SECONDS),
+};
 
 /// One filter in a cabinet's recipe.
 #[derive(Clone, Copy)]
@@ -94,28 +108,7 @@ fn recipe(cab: Cabinet) -> &'static Recipe {
     }
 }
 
-/// The magnitude of `ir`'s response at `hz`.
-pub fn magnitude_at(ir: &[f32], hz: f32, sample_rate: f64) -> f32 {
-    let w = std::f64::consts::TAU * f64::from(hz) / sample_rate;
-    let (mut re, mut im) = (0.0f64, 0.0f64);
-    for (n, &h) in ir.iter().enumerate() {
-        let a = w * n as f64;
-        re += f64::from(h) * a.cos();
-        im -= f64::from(h) * a.sin();
-    }
-    (re * re + im * im).sqrt() as f32
-}
-
-/// Scales `ir` so the cabinet passes 400 Hz (the heart of a bass tone) at
-/// unity gain, so switching cabinets changes the colour, not the level.
-fn normalize(ir: &mut [f32], sample_rate: f64) {
-    let m = magnitude_at(ir, 400.0, sample_rate);
-    if m > 1e-9 {
-        ir.iter_mut().for_each(|s| *s /= m);
-    }
-}
-
-/// The IR of a built-in cabinet at `sample_rate`. Allocates.
+/// The IR of a built-in cabinet at `sample_rate`, before levelling. Allocates.
 pub fn built_in_ir(cab: Cabinet, sample_rate: f64) -> Vec<f32> {
     let r = recipe(cab);
     let len = (0.04 * sample_rate).round() as usize;
@@ -149,38 +142,49 @@ pub fn built_in_ir(cab: Cabinet, sample_rate: f64) -> Vec<f32> {
         let t = (n - fade_from) as f32 / (len - fade_from) as f32;
         *s *= 0.5 * (1.0 + (std::f32::consts::PI * t).cos());
     }
-    normalize(&mut ir, sample_rate);
     ir
 }
 
-/// A convolver for a built-in cabinet. Allocates.
-pub fn built_in(cab: Cabinet, sample_rate: f64) -> Convolver {
-    Convolver::new(&[built_in_ir(cab, sample_rate)]).expect("a built-in IR is never empty")
+/// The cabinet section: every built-in cabinet, and an empty slot for the
+/// user's. Allocates.
+pub fn stage(sample_rate: f64) -> CabinetStage {
+    let mut slots: Vec<Option<CabinetIr>> = Cabinet::BUILT_IN
+        .iter()
+        .map(|&cab| CabinetIr::new(&[built_in_ir(cab, sample_rate)], sample_rate, &OPTIONS).ok())
+        .collect();
+    slots.push(None);
+    let mut stage = CabinetStage::new(slots, sample_rate);
+    stage.set_fade_ms(FADE_MS);
+    stage
 }
 
-/// Reads an IR file, resampled to `sample_rate`, as a mono convolver: the
-/// channels are averaged, it's trimmed to [`MAX_USER_IR_SECONDS`] and
-/// normalised like the built-in cabinets. Allocates; runs on the loader's
-/// thread.
-pub fn load_user_ir(path: &std::path::Path, sample_rate: u32) -> Result<Convolver, String> {
-    let data = ichos::io::read_impulse_response(path, sample_rate).map_err(|e| e.to_string())?;
-    let channels = &data.channels;
-    if channels.is_empty() || channels[0].is_empty() {
-        return Err("the file has no audio".into());
+/// The slot that plays for `cab`: the first cabinet stands in for a user IR
+/// that isn't loaded.
+pub fn slot(cab: Cabinet, stage: &CabinetStage) -> usize {
+    match cab {
+        Cabinet::User if stage.is_loaded(USER) => USER,
+        Cabinet::User => 0,
+        cab => cab as usize,
     }
-    let max = (MAX_USER_IR_SECONDS * f64::from(sample_rate)) as usize;
-    let len = channels[0].len().min(max);
-    let scale = 1.0 / channels.len() as f32;
-    let mut ir: Vec<f32> = (0..len)
-        .map(|i| channels.iter().map(|c| c[i]).sum::<f32>() * scale)
-        .collect();
-    normalize(&mut ir, f64::from(sample_rate));
-    Convolver::new(&[ir]).map_err(|e| e.to_string())
+}
+
+/// Reads an IR file, resampled to `sample_rate`, mixed to mono, trimmed to
+/// [`MAX_USER_IR_SECONDS`] and levelled like the built-in cabinets.
+/// Allocates; runs on the loader's thread.
+pub fn load_user_ir(path: &std::path::Path, sample_rate: u32) -> Result<CabinetIr, String> {
+    let data = ichos::io::read_impulse_response(path, sample_rate).map_err(|e| e.to_string())?;
+    CabinetIr::new(&data.channels, f64::from(sample_rate), &OPTIONS).map_err(|e| e.to_string())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use ichos::dsp::fx::ir_response;
+
+    /// The gain at `hz` against that at 400 Hz.
+    fn relative(ir: &[f32], hz: f32, sr: f64) -> f32 {
+        ir_response(ir, hz, sr) / ir_response(ir, 400.0, sr)
+    }
 
     #[test]
     fn built_in_cabinets_sound_like_bass_cabinets() {
@@ -188,8 +192,7 @@ mod tests {
         for cab in Cabinet::BUILT_IN {
             let ir = built_in_ir(cab, sr);
             assert!(ir.iter().all(|s| s.is_finite()));
-            let at = |hz| 20.0 * magnitude_at(&ir, hz, sr).log10();
-            assert!((at(400.0)).abs() < 0.01, "{cab:?} isn't normalised");
+            let at = |hz| 20.0 * relative(&ir, hz, sr).log10();
             // rolls off hard above the speaker's range…
             assert!(
                 at(10_000.0) < -20.0,
@@ -206,7 +209,17 @@ mod tests {
     #[test]
     fn the_fifteen_is_darker_than_the_tens() {
         let sr = 48_000.0;
-        let at = |cab, hz| magnitude_at(&built_in_ir(cab, sr), hz, sr);
+        let at = |cab, hz| relative(&built_in_ir(cab, sr), hz, sr);
         assert!(at(Cabinet::OneFifteen, 4_000.0) < at(Cabinet::FourTen, 4_000.0));
+    }
+
+    #[test]
+    fn a_missing_user_ir_falls_back_to_the_first_cabinet() {
+        let mut stage = stage(48_000.0);
+        assert_eq!(slot(Cabinet::User, &stage), 0);
+        assert_eq!(slot(Cabinet::TwoTwelve, &stage), 3);
+        let ir = CabinetIr::new(&[[1.0f32]], 48_000.0, &OPTIONS).unwrap();
+        assert!(stage.load(USER, ir).is_none());
+        assert_eq!(slot(Cabinet::User, &stage), USER);
     }
 }

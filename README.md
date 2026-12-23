@@ -43,7 +43,8 @@ cargo ichos validate thumpp             # check them with the format validators
 
 - `src/params.rs`: every control, in signal order.
 - `src/dsp/`: the chain (`mod.rs`), the Linkwitz-Riley crossover, the
-  oversampled drive and the cabinets. The gate is Ichos's.
+  oversampled drive and the built-in cabinets. The gate, and the stage that
+  plays and fades between cabinets, are Ichos's.
 - `src/tuner.rs`: sets up Ichos's pitch detector for a bass; it runs on the
   editor's thread.
 - `src/ui/vello.rs`: the front panel, drawn on the GPU with Ichos's Vello

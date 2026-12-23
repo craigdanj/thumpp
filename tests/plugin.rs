@@ -268,3 +268,50 @@ fn factory_presets_load() {
         preset.values(&*plugin.params()).unwrap();
     }
 }
+
+/// Loads an impulse response file as a user would and plays through it.
+#[test]
+fn a_user_ir_is_loaded_and_played() {
+    use ichos::io::{AudioData, FileFormat, SampleFormat, write_file};
+
+    // two echoes and nothing else: unlike any cabinet
+    let mut ir = vec![0.0f32; 4_800];
+    (ir[0], ir[2_400]) = (0.5, 0.25);
+    let dir = std::path::Path::new(env!("CARGO_TARGET_TMPDIR"));
+    let path = dir.join("two-echoes.wav");
+    let audio = AudioData {
+        sample_rate: 48_000,
+        channels: vec![ir],
+    };
+    write_file(&path, &audio, FileFormat::Wav(SampleFormat::Float32)).unwrap();
+
+    // a click every quarter second for eight seconds
+    let mut input = vec![0.0f32; 8 * 48_000];
+    input.iter_mut().step_by(12_000).for_each(|x| *x = 0.5);
+    let input = [input];
+    // the file loads on its own thread, so it may miss a render as fast as this
+    let mut echo = 0.0;
+    for _ in 0..10 {
+        let mut plugin = Thumpp::default();
+        for (id, value) in BYPASS.iter().chain(&[("cab_on", 1.0), ("cabinet", 4.0), ("cab_blend", 1.0)]) {
+            let param = plugin.params().list().into_iter().find(|p| p.id() == *id).unwrap();
+            param.set_normalized(param.normalized_of(*value));
+        }
+        plugin.shared().request(Some(path.clone()));
+        let out = render_offline(
+            &mut plugin,
+            &OfflineRender {
+                frames: input[0].len(),
+                input: &input,
+                ..OfflineRender::default()
+            },
+        );
+        let last = 31 * 12_000 + out.latency as usize;
+        let peak = |at: usize| out.audio[0][at - 8..at + 8].iter().fold(0.0f32, |m, x| m.max(x.abs()));
+        echo = peak(last + 2_400) / peak(last);
+        if echo > 0.1 {
+            break;
+        }
+    }
+    assert!((echo - 0.5).abs() < 0.02, "the second echo is {echo} of the first");
+}

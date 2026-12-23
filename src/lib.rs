@@ -16,7 +16,7 @@ pub mod tuner;
 pub mod ui;
 
 use dsp::Amp;
-use ichos::dsp::Convolver;
+use ichos::dsp::CabinetIr;
 use ichos::dsp::monitor::{TapReader, TapWriter, audio_tap};
 use ichos::prelude::*;
 use ichos::{LoadReceiver, LoadStatus, Loader, PluginState, Preset, loader};
@@ -32,7 +32,7 @@ pub use params::{Cabinet, Voicing};
 /// user's impulse response.
 #[derive(Debug)]
 pub struct Shared {
-    loader: Loader<Convolver>,
+    loader: Loader<CabinetIr>,
     /// The chosen IR file, if any.
     path: Mutex<Option<PathBuf>>,
     /// The rate IRs are prepared at; 0 until the first `prepare`.
@@ -91,7 +91,7 @@ pub struct Thumpp {
     params: Arc<BassParams>,
     status: Arc<Status>,
     shared: Arc<Shared>,
-    receiver: LoadReceiver<Convolver>,
+    receiver: LoadReceiver<CabinetIr>,
     amp: Option<Box<Amp>>,
     /// The input, for the tuner.
     tap: TapWriter,
@@ -173,7 +173,7 @@ impl Plugin for Thumpp {
         let sr = config.sample_rate.round() as u32;
         self.shared.sample_rate.store(sr, Ordering::Release);
         self.status.set_sample_rate(config.sample_rate as f32);
-        self.amp = Some(Box::new(Amp::new(config.sample_rate, &self.params, None)));
+        self.amp = Some(Box::new(Amp::new(config.sample_rate, &self.params)));
         // anything still waiting was made for the old settings
         while self.receiver.try_recv().is_some() {}
         if let Some(path) = self.shared.path() {
@@ -195,7 +195,7 @@ impl Plugin for Thumpp {
     fn tail(&self) -> Tail {
         // the cabinet's ring and the gate's release
         let sr = self.shared.sample_rate.load(Ordering::Acquire) as f64;
-        Tail::Samples((dsp::cab::MAX_USER_IR_SECONDS * sr) as u32 + (0.5 * sr) as u32)
+        Tail::Samples((f64::from(dsp::cab::MAX_USER_IR_SECONDS) * sr) as u32 + (0.5 * sr) as u32)
     }
 
     fn process(
@@ -217,8 +217,10 @@ impl Plugin for Thumpp {
         if buffer.channel_count() == 0 {
             return ProcessStatus::Normal;
         }
-        if let Some(ir) = receiver.try_recv() {
-            amp.cabs.set_user(ir);
+        if let Some(ir) = receiver.try_recv()
+            && let Some(unplayed) = amp.cabs.load(dsp::cab::USER, ir)
+        {
+            receiver.retire(unplayed);
         }
         if let Some(old) = amp.cabs.take_retired() {
             receiver.retire(old); // freed on the loader's thread
