@@ -293,8 +293,10 @@ fn a_user_ir_is_loaded_and_played() {
     let mut echo = 0.0;
     for _ in 0..10 {
         let mut plugin = Thumpp::default();
-        for (id, value) in BYPASS.iter().chain(&[("cab_on", 1.0), ("cabinet", 4.0), ("cab_blend", 1.0)]) {
-            let param = plugin.params().list().into_iter().find(|p| p.id() == *id).unwrap();
+        let params = plugin.params();
+        let user_cab = [("cab_on", 1.0), ("cabinet", 4.0), ("cab_blend", 1.0)];
+        for (id, value) in BYPASS.iter().chain(&user_cab) {
+            let param = params.list().into_iter().find(|p| p.id() == *id).unwrap();
             param.set_normalized(param.normalized_of(*value));
         }
         plugin.shared().request(Some(path.clone()));
